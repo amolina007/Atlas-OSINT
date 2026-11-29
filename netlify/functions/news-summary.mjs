@@ -32,7 +32,7 @@ async function build(id,query){
  if(Array.isArray(ids))documents=candidates.filter((_,i)=>ids.includes(i)).slice(0,3);coverage.matched=documents.length;
  }
  }
- if(!documents.length)return {status:'brief',source,preview,coverage};
+ if(!documents.length)return {status:'brief',source,preview,coverage,reasonCode:page?'source_insufficient':'source_unresolved'};
  const {sources,paragraphs}=combineCoverage(documents);
  stage='generation';
  const keys=['what','context','change','background','next'];

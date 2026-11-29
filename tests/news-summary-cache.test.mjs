@@ -32,3 +32,10 @@ test('failed summaries wait across server instances then retry after expiry',asy
  assert.equal((await createSummaryCache(deps)('id')).cache,'cooldown');assert.equal(builds,1);
  time=101;await createSummaryCache(deps)('id');assert.equal(builds,2);
 });
+
+test('resolver correction skips only legacy failure cooldowns, never valid cached summaries',async()=>{
+ const ready={status:'ready',what:[{text:'Hecho'}],context:[{text:'Contexto'}],sources:[{id:1}],generatedAt:'2026-11-29'};
+ const rows=new Map([['retry/v1/failed',{until:999999,data:{status:'brief'}}],['v1/saved',ready]]);let builds=0;
+ const cache=createSummaryCache({now:()=>100,getStore:()=>({get:async k=>rows.get(k),setJSON:async(k,v)=>rows.set(k,v)}),build:async()=>{builds++;return ready}});
+ assert.equal((await cache('saved')).cache,'stored');assert.equal(builds,0);assert.equal((await cache('failed')).cache,'generated');assert.equal(builds,1);assert.equal((await cache('failed')).cache,'memory');assert.equal(builds,1);
+});
