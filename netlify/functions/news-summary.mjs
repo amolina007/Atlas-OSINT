@@ -17,7 +17,7 @@ export default async function(req,context){
   const page=article&&await sourceArticle(article,{onTrace:t=>trace.push(t)});
   return Response.json({found:!!page,paragraphs:page?extractArticle(page.text,article.title)?.length||0:0,article:article?{title:article.title,sourceUrl:article.sourceUrl}:null,trace},{headers:{'Cache-Control':'no-store'}});
  }
- const {data,cache}=await cachedSummary(id,new URL(req.url).searchParams.get('q'));
+ const {data,cache}=await cachedSummary(id,new URL(req.url).searchParams.get('q'),{requireContext:true});
  return Response.json(data,{headers:{'Cache-Control':data.status==='ready'?'public, max-age=86400':'no-store','X-Atlas-Summary-Cache':cache,'X-Content-Type-Options':'nosniff'}});
 }
 export async function build(id,query,{getArticle=articleFromRequest,getSource=sourceArticle,searchCoverage=findCoverage,makeAI=createAtlasAI}={}){
