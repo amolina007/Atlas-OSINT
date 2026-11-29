@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {JSDOM} from 'jsdom';
 import {initNews} from '../dist/observatorio-news.mjs';
-test('news UI shows loading then 24, 48 and the remaining complete articles without duplicates',async()=>{
+test('news UI paginates ready and unprepared headlines without duplicates or automatic summary requests',async()=>{
  const dom=new JSDOM(await readFile(new URL('../dist/observatorio.html',import.meta.url),'utf8'),{url:'https://dev.atlas.convergenciaaura.cl/#feed'});
  const keys=['window','document','location','localStorage','setInterval','fetch','IntersectionObserver'],old=Object.fromEntries(keys.map(k=>[k,globalThis[k]]));let resolveHeadlines,summaryRequests=0;const intervals=[];
  const reading={status:'ready',what:[{text:'Hecho',source:1}],context:[{text:'Contexto',source:1}],sources:[{id:1,url:'https://example.org/source'}]};
