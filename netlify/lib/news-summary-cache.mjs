@@ -4,7 +4,7 @@ export const SUMMARY_VERSION='v1';
 // Failed lookups from the old 4.5 s resolver must not block the corrected search.
 // Keep successful summary keys unchanged to avoid regenerating valid cached work.
 export const SUMMARY_RETRY_VERSION='publisher-search-v2';
-export const isReadySummary=data=>data?.status==='ready'&&Array.isArray(data.what)&&data.what.length>0&&Array.isArray(data.context)&&Array.isArray(data.sources)&&data.sources.length>0&&typeof data.generatedAt==='string';
+export const isReadySummary=data=>data?.status==='ready'&&Array.isArray(data.what)&&data.what.length>0&&Array.isArray(data.context)&&data.context.length>0&&Array.isArray(data.sources)&&data.sources.length>0&&typeof data.generatedAt==='string';
 export function createSummaryCache({getStore,build,onError=()=>{},now=Date.now,retryMs=3600000}){
  const pending=new Map(),memory=new Map();
  return async(id,query)=>{

@@ -45,3 +45,6 @@ test('old unresolved-source failures retry once with the corrected resolver, pre
  const cache=createSummaryCache({now:()=>100,getStore:()=>({get:async k=>rows.get(k),setJSON:async(k,v)=>rows.set(k,v)}),build:async()=>{builds++;return{status:'brief',reasonCode:'source_unresolved'}}});
  assert.equal((await cache('id')).cache,'generated');assert.equal(builds,1);assert.equal((await cache('id')).cache,'cooldown');assert.equal(builds,1);
 });
+
+
+test('a cached ready response without context is repaired, while complete summaries keep their original date',async()=>{const incomplete={...data,context:[]};const rows=new Map([['v1/incomplete',incomplete],['v1/complete',data]]);let builds=0;const cache=createSummaryCache({getStore:()=>({get:async k=>rows.get(k),setJSON:async(k,v)=>rows.set(k,v)}),build:async()=>{builds++;return data}});assert.equal((await cache('incomplete')).cache,'generated');assert.equal(builds,1);assert.equal((await cache('complete')).cache,'stored');assert.equal(builds,1);assert.deepEqual(rows.get('v1/incomplete'),data);});
