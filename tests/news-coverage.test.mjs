@@ -24,3 +24,10 @@ test('continues beyond the first four inaccessible publishers',async()=>{
  const docs=await findCoverage(original,{read:async()=>({text:`<rss>${items}</rss>`}),resolve:async a=>a.source!=='Medio6'?null:{url:'https://medio6.example/evento',text:'<h1>Festival solidario en Chillán</h1><article><p>'+('El festival reúne a artistas locales para apoyar una campaña solidaria durante dos jornadas en la plaza de la ciudad. '.repeat(8))+'</p></article>'}});
  assert.equal(docs.length,1);assert.equal(docs[0].article.source,'Medio6');
 });
+
+test('ranking allows a relevant second article from a publisher and rejects other places, stale dates and the original host alias',()=>{
+ const other={...candidate,title:'Festival solidario en Chillán abre sus puertas',id:'second'};
+ const rows=[{...candidate,title:'Un festival deportivo en Santiago',id:'unrelated'},other,{...candidate,id:'alias',source:'Alias',sourceUrl:'https://www.uno.example'},{...candidate,id:'old',publishedAt:'2026-10-30T12:00:00Z'}];assert.deepEqual(coverageCandidates(original,rows),[other]);
+});
+import{verifiedCoverageMatches,coverageQueries}from'../netlify/lib/news-coverage.mjs';
+test('matching requires an actual paragraph and literal evidence, not just model indices',()=>{const docs=[{paragraphs:[{id:1,text:'El festival solidario de Chillán abrió el 4 de noviembre con músicos de la comuna.'}]}];assert.equal(verifiedCoverageMatches([0],docs).length,0);assert.equal(verifiedCoverageMatches([{index:0,paragraph:99,evidence:'El festival solidario de Chillán'}],docs).length,0);assert.equal(verifiedCoverageMatches([{index:0,paragraph:1,evidence:'Un ataque que no está en la fuente'}],docs).length,0);assert.equal(verifiedCoverageMatches([{index:0,paragraph:1,evidence:'El festival solidario de Chillán'}],docs).length,1);assert.ok(coverageQueries(original).length<=3);});
