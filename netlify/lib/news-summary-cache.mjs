@@ -13,13 +13,13 @@ export function createSummaryCache({getStore,build,onError=()=>{},now=Date.now,r
   if(pending.has(key))return pending.get(key);
   const task=(async()=>{
    let store;try{store=getStore();const saved=await store.get(key,{type:'json'});if(isReadySummary(saved)){remember(key,saved);await logUsage({kind:'cache',tier:'stored'});return {data:saved,cache:'stored'};}}catch(error){onError('read',error);}
-   if(store){try{const failure=await store.get('retry/'+SUMMARY_RETRY_VERSION+'/'+key,{type:'json'});if(failure?.until>now())return {data:failure.data,cache:'cooldown'};}catch(error){onError('read',error);}}
+   if(store){try{const failure=await store.get('retry/'+SUMMARY_RETRY_VERSION+'/'+key,{type:'json'});if(failure?.until>now()&&!(failure.data?.reasonCode==='source_unresolved'&&!failure.resolverRevision))return {data:failure.data,cache:'cooldown'};}catch(error){onError('read',error);}}
    const data=await build(id,query);await logUsage({kind:'generation',status:data?.status||'unknown'});
    if(isReadySummary(data)){
     remember(key,data);
     if(store)try{await store.setJSON(key,data);}catch(error){onError('write',error);}
    }
-   if(!isReadySummary(data)&&store&&!/atlas_ai_(not_configured|paused)/.test(data?.reasonCode||''))try{await store.setJSON('retry/'+SUMMARY_RETRY_VERSION+'/'+key,{until:now()+retryMs,data});}catch(error){onError('write',error);}
+   if(!isReadySummary(data)&&store&&!/atlas_ai_(not_configured|paused)/.test(data?.reasonCode||''))try{await store.setJSON('retry/'+SUMMARY_RETRY_VERSION+'/'+key,{until:now()+retryMs,data,resolverRevision:1});}catch(error){onError('write',error);}
    return {data,cache:'generated'};
   })();
   pending.set(key,task);try{return await task;}finally{pending.delete(key);}

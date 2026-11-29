@@ -39,3 +39,9 @@ test('resolver correction skips only legacy failure cooldowns, never valid cache
  const cache=createSummaryCache({now:()=>100,getStore:()=>({get:async k=>rows.get(k),setJSON:async(k,v)=>rows.set(k,v)}),build:async()=>{builds++;return ready}});
  assert.equal((await cache('saved')).cache,'stored');assert.equal(builds,0);assert.equal((await cache('failed')).cache,'generated');assert.equal(builds,1);assert.equal((await cache('failed')).cache,'memory');assert.equal(builds,1);
 });
+
+test('old unresolved-source failures retry once with the corrected resolver, preserving the new cooldown',async()=>{
+ const rows=new Map([['retry/publisher-search-v2/v1/id',{until:10000,data:{status:'brief',reasonCode:'source_unresolved'}}]]);let builds=0;
+ const cache=createSummaryCache({now:()=>100,getStore:()=>({get:async k=>rows.get(k),setJSON:async(k,v)=>rows.set(k,v)}),build:async()=>{builds++;return{status:'brief',reasonCode:'source_unresolved'}}});
+ assert.equal((await cache('id')).cache,'generated');assert.equal(builds,1);assert.equal((await cache('id')).cache,'cooldown');assert.equal(builds,1);
+});

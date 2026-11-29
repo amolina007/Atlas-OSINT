@@ -10,7 +10,7 @@ export async function publicText(raw,redirects=0,binary=false,{timeoutMs=4500}={
  return new Promise((resolve,reject)=>{const req=https.get(u,{headers:{'User-Agent':'AtlasNewsPreview/1.0','Accept':'text/html, application/rss+xml, application/xml'},lookup:(_h,opts,cb)=>opts.all?cb(null,[{address:ips[0].address,family:4}]):cb(null,ips[0].address,4)},res=>{
  if(res.statusCode>=300&&res.statusCode<400&&res.headers.location){res.resume();publicText(new URL(res.headers.location,u).href,redirects+1,binary,{timeoutMs}).then(resolve,reject);return;}
  if(binary&&!/^image\/(jpeg|png|webp|avif|gif)(?:;|$)/i.test(res.headers['content-type']||'')){res.resume();reject(Error('Not an image'));return;}
- if(res.statusCode!==200){res.resume();reject(Error('Unavailable'));return;}
+ if(res.statusCode!==200){res.resume();reject(Object.assign(Error('Unavailable'),{status:res.statusCode}));return;}
  let size=0,chunks=[];res.on('data',c=>{size+=c.length;if(size>2500000){res.destroy();reject(Error('Too large'));}else chunks.push(c)});res.on('end',()=>resolve(binary?{bytes:Buffer.concat(chunks),type:res.headers['content-type']}:{text:Buffer.concat(chunks).toString('utf8'),url:u.href}));res.on('error',reject);
  });req.setTimeout(Math.min(10000,Math.max(1000,Number(timeoutMs)||4500)),()=>req.destroy(Error('Timeout')));req.on('error',reject);});
 }
@@ -21,7 +21,7 @@ export function imageMeta(html,base){const tags=[...html.matchAll(/<meta\b[^>]*>
 export function articleLink(html,title,base){const wanted=titleKey(title);if(wanted.length<20)return null;for(const m of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)){const a=attrs(m[1]);if([clean(m[2]),a.title,a['aria-label']].some(t=>titleKey(t)===wanted)){const url=safeImage(a.href,base);if(url&&new URL(url).hostname.replace(/^www\./,'')===new URL(base).hostname.replace(/^www\./,''))return url;}}return null;}
 export function rssMatch(xml,title,base){for(const m of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)){const item=m[1];if(titleKey(item.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1])!==titleKey(title))continue;const link=clean(item.match(/<link[^>]*>([\s\S]*?)<\/link>/i)?.[1]);const articleUrl=safeImage(link,base);let image=null;for(const tag of item.matchAll(/<(?:media:content|media:thumbnail|enclosure)\b[^>]*>/gi)){const a=attrs(tag[0]);if(a.url&&(!a.type||a.type.startsWith('image/'))){image=safeImage(a.url,base);if(image)break;}}return {articleUrl,image};}return null;}
 const homeCache=new Map(),resultCache=new Map();
-async function cachedPage(url,options){const old=homeCache.get(url);if(old&&Date.now()-old.time<300000)return old.promise;if(homeCache.size>250)homeCache.clear();const promise=publicText(url,0,false,options).catch(()=>null);homeCache.set(url,{time:Date.now(),promise});return promise;}
+async function cachedPage(url,options){const old=homeCache.get(url);if(old&&Date.now()-old.time<300000)return old.promise;if(homeCache.size>250)homeCache.clear();const promise=publicText(url,0,false,options).catch(error=>{console.warn('Atlas publisher fetch failed',{host:new URL(url).hostname,status:error.status||null,reason:error.code||error.message});return null;});homeCache.set(url,{time:Date.now(),promise});return promise;}
 export async function sourceImage(article){
  const old=resultCache.get(article.id);if(old&&Date.now()-old.time<600000)return old.value;
  let result=null;
@@ -41,9 +41,9 @@ export async function sourceImage(article){
 // Resolve a publisher article even when it has no photograph.
 export async function sourceArticle(article,{read=cachedPage}={}){
  if(!article.sourceUrl)return null;
- const home=await read(article.sourceUrl);if(!home)return null;
+ const home=await read(article.sourceUrl,{timeoutMs:10000});if(!home)return null;
  let link=articleLink(home.text,article.title,home.url);
- if(!link){const feeds=[...home.text.matchAll(/<link\b[^>]*>/gi)].map(m=>attrs(m[0])).filter(a=>/rss\+xml/.test(a.type||''));const feedUrl=feeds.map(a=>safeImage(a.href,home.url)).find(u=>u&&new URL(u).hostname===new URL(home.url).hostname);if(feedUrl){const feed=await read(feedUrl);link=feed&&rssMatch(feed.text,article.title,feed.url)?.articleUrl;}}
+ if(!link){const feeds=[...home.text.matchAll(/<link\b[^>]*>/gi)].map(m=>attrs(m[0])).filter(a=>/rss\+xml/.test(a.type||''));const feedUrl=feeds.map(a=>safeImage(a.href,home.url)).find(u=>u&&new URL(u).hostname===new URL(home.url).hostname);if(feedUrl){const feed=await read(feedUrl,{timeoutMs:10000});link=feed&&rssMatch(feed.text,article.title,feed.url)?.articleUrl;}}
  // Follow an advertised public GET search form when the article has left the homepage.
  if(!link){
   for(const match of home.text.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)){
@@ -57,7 +57,7 @@ export async function sourceArticle(article,{read=cachedPage}={}){
   }
  }
  if(!link||new URL(link).hostname.replace(/^www\./,'')!==new URL(home.url).hostname.replace(/^www\./,''))return null;
- const page=await read(link);
+ const page=await read(link,{timeoutMs:10000});
  if(!page||new URL(page.url).hostname.replace(/^www\./,'')!==new URL(home.url).hostname.replace(/^www\./,''))return null;
  return page;
 }
