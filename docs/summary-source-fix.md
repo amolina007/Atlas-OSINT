@@ -18,3 +18,9 @@ Validación local: pruebas nuevas para el plazo acotado, rechazo de otros titula
 Observability de Netlify registró el 29-11-2026 a las 20:44:03 UTC: host ecosistemastartup.com, HTTP 403, reason Unavailable. La búsqueda local lenta era un problema adicional, pero no explicaba por sí sola el rechazo remoto. No se elude ese bloqueo ni se fabrica una síntesis del titular.
 
 La selección de consultas con IA se retira antes de encontrar evidencia: se usan las consultas deterministas existentes (titular, nombres y palabras clave); únicamente con texto recuperado puede invocarse OpenAI para selección de fuentes, redacción y auditoría. Un medio bloqueado sin otra fuente válida ya no gasta llamadas OpenAI. El diagnóstico `inspect=source` solo admite el host dev; devuelve etapas y conteos, nunca genera texto ni cambia el caché de síntesis.
+
+## Resultado final verificado
+
+La causa remota del caso CRM es HTTP 403 del medio; no se afirma haber generado ese artículo. Se retiraron llamadas de IA previas a encontrar evidencia. Con La Serena Online, la síntesis incompleta se reparó bajo demanda el 2026-11-29T21:06:51.511Z: status ready, dos párrafos de resumen, dos de contexto y una fuente. Generación real: 20,8 s. Segunda lectura memory: 0,61 s, resultado idéntico. Tras un nuevo despliegue: stored de Blobs, 3,87 s, misma fecha y contenido, sin regeneración. Reparar entradas incompletas exige requireContext en la solicitud del lector; los jobs conservan entradas anteriores sin desencadenar una reparación masiva.
+
+36 pruebas específicas correctas. El lector se comprobó en entorno aislado usando la respuesta real; el navegador dejó de estar disponible y no se afirma una prueba visual final. Cliente bajo demanda sin cambios. Deploy de código final 6b0c94827319addf2c013fc3, branch-deploy dev, commit ebb65f2.
