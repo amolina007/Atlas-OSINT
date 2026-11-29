@@ -11,9 +11,10 @@ export function coverageCandidates(original,rows){
 }
 export function coverageQueries(article,extra=[]){
  const full=article.title.replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim().slice(0,220);
- const keywords=full.split(/\s+/).filter(w=>w.length>=3&&!stop.has(norm(w))).slice(0,8).join(' ');
+ const terms=full.split(/\s+/).filter(w=>w.length>=2&&!stop.has(norm(w)));
+ const keywords=terms.slice(0,8).join(' '),tailQuery=terms.slice(-4).join(' ');
  const anchors=(article.title.match(/\b[A-ZÁÉÍÓÚÑ][\p{L}\p{N}]{1,}/gu)||[]).filter(w=>!stop.has(norm(w))).slice(0,2);const tail=[...words(full)].slice(-2);const focused=[...new Set([...anchors,...tail])].join(' ');
- return [...new Set([full,keywords,focused,...extra.filter(x=>typeof x==='string'&&x.length<=220).slice(0,1)])].filter(Boolean).slice(0,3);
+ const seen=new Set();return [full,keywords,tailQuery,focused,...extra.filter(x=>typeof x==='string'&&x.length<=220).slice(0,1)].filter(q=>{const key=[...words(q)].join(' ');if(!key||seen.has(key))return false;seen.add(key);return true;}).slice(0,3);
 }
 export async function findCoverage(article,{read=publicText,resolve=sourceArticle,queries=[],budgetMs=18000}={}){
  // Fixed public RSS discovery; metadata only locates documents, never becomes evidence.
