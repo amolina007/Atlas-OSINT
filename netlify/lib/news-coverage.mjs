@@ -1,5 +1,6 @@
 import {parse} from './headlines.mjs';
-import {publicText,sourceArticle} from './news-images.mjs';
+import {searchNews} from './news-search.mjs';
+import {sourceArticle} from './news-images.mjs';
 import {extractArticle} from './news-summary.mjs';
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const stop=new Set('de la el al lo un en es su ha se si no le me mi te tu ya por con del los las que una uno of for para como desde sobre entre tras ante contra noticia noticias nuevo nueva nuevos nuevas ultimo ultima dice dijo tras tiene durante esta este estos estas the and with from'.split(' '));
@@ -16,11 +17,11 @@ export function coverageQueries(article,extra=[]){
  const anchors=(article.title.match(/\b[A-ZÁÉÍÓÚÑ][\p{L}\p{N}]{1,}/gu)||[]).filter(w=>!stop.has(norm(w))).slice(0,2);const tail=[...words(full)].slice(-2);const focused=[...new Set([...anchors,...tail])].join(' ');
  const seen=new Set();return [full,keywords,tailQuery,focused,...extra.filter(x=>typeof x==='string'&&x.length<=220).slice(0,1)].filter(q=>{const key=[...words(q)].join(' ');if(!key||seen.has(key))return false;seen.add(key);return true;}).slice(0,3);
 }
-export async function findCoverage(article,{read=publicText,resolve=sourceArticle,queries=[],budgetMs=18000}={}){
+export async function findCoverage(article,{read,search=searchNews,resolve=sourceArticle,queries=[],budgetMs=18000}={}){
  // Fixed public RSS discovery; metadata only locates documents, never becomes evidence.
  const signal=AbortSignal.timeout(budgetMs),started=Date.now();
  try{
- const groups=await Promise.all(coverageQueries(article,queries).map(async query=>{try{const url='https://news.google.com/rss/search?'+new URLSearchParams({q:query,hl:'es-419',gl:'CL',ceid:'CL:es-419'});const rss=await read(url,0,false,{signal,timeoutMs:5000});return parse(rss.text,'coverage');}catch{return []}}));
+ const groups=await Promise.all(coverageQueries(article,queries).map(async query=>{try{const url='https://news.google.com/rss/search?'+new URLSearchParams({q:query,hl:'es-419',gl:'CL',ceid:'CL:es-419'});if(!read)return (await search(query.slice(0,160))).articles;const rss=await read(url,0,false,{signal,timeoutMs:5000});return parse(rss.text,'coverage');}catch{return []}}));
  const candidates=coverageCandidates(article,groups.flat()),found=[];let next=0;
  async function worker(){while(next<candidates.length&&!signal.aborted&&found.length<3){const a=candidates[next++];try{const page=await resolve(a,{signal,budgetMs:Math.max(1,Math.min(7000,budgetMs-(Date.now()-started)))});if(!page||host(page.url)!==host(a.sourceUrl))continue;const paragraphs=extractArticle(page.text,a.title);if(paragraphs?.length)found.push({article:a,url:page.url,paragraphs});}catch{}}}
  await Promise.all([worker(),worker(),worker()]);return found.slice(0,3);
