@@ -9,6 +9,13 @@ export const cachedSummary=createSummaryCache({getStore:()=>getStore({name:'atla
 export default async function(req){
  if(req.method!=='GET')return new Response('Method not allowed',{status:405});
  const id=new URL(req.url).searchParams.get('id');if(!/^[a-f0-9]{64}$/.test(id||''))return new Response('Invalid article',{status:400});
+ // Source-only diagnosis is restricted to this dev branch and never invokes AI.
+ if(new URL(req.url).searchParams.get('inspect')==='source'){
+  if(process.env.CONTEXT!=='branch-deploy'||process.env.BRANCH!=='dev')return new Response('Not found',{status:404});
+  const article=await articleFromRequest(id,new URL(req.url).searchParams.get('q'));const trace=[];
+  const page=article&&await sourceArticle(article,{onTrace:t=>trace.push(t)});
+  return Response.json({found:!!page,paragraphs:page?extractArticle(page.text,article.title)?.length||0:0,article:article?{title:article.title,sourceUrl:article.sourceUrl}:null,trace},{headers:{'Cache-Control':'no-store'}});
+ }
  const {data,cache}=await cachedSummary(id,new URL(req.url).searchParams.get('q'));
  return Response.json(data,{headers:{'Cache-Control':data.status==='ready'?'public, max-age=86400':'no-store','X-Atlas-Summary-Cache':cache,'X-Content-Type-Options':'nosniff'}});
 }

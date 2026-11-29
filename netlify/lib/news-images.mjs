@@ -39,9 +39,9 @@ export async function sourceImage(article){
 }
 
 // Resolve a publisher article even when it has no photograph.
-export async function sourceArticle(article,{read=cachedPage}={}){
+export async function sourceArticle(article,{read=cachedPage,onTrace=()=>{}}={}){
  if(!article.sourceUrl)return null;
- const home=await read(article.sourceUrl,{timeoutMs:10000});if(!home)return null;
+ const home=await read(article.sourceUrl,{timeoutMs:10000});onTrace({stage:'home',found:!!home,chars:home?.text?.length||0,title:home?.text?.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.slice(0,180),forms:[...(home?.text||'').matchAll(/<form\b/gi)].length});if(!home)return null;
  let link=articleLink(home.text,article.title,home.url);
  if(!link){const feeds=[...home.text.matchAll(/<link\b[^>]*>/gi)].map(m=>attrs(m[0])).filter(a=>/rss\+xml/.test(a.type||''));const feedUrl=feeds.map(a=>safeImage(a.href,home.url)).find(u=>u&&new URL(u).hostname===new URL(home.url).hostname);if(feedUrl){const feed=await read(feedUrl,{timeoutMs:10000});link=feed&&rssMatch(feed.text,article.title,feed.url)?.articleUrl;}}
  // Follow an advertised public GET search form when the article has left the homepage.
@@ -52,11 +52,11 @@ export async function sourceArticle(article,{read=cachedPage}={}){
    const field=fields.find(x=>x.type==='search'||x.name==='s');if(!field?.name)continue;
    const action=safeImage(form.action||home.url,home.url);if(!action||new URL(action).hostname!==new URL(home.url).hostname)continue;
    const search=new URL(action);search.searchParams.set(field.name,article.title);
-   const results=await read(search.href,{timeoutMs:10000});if(results)link=articleLink(results.text,article.title,results.url);
+   const results=await read(search.href,{timeoutMs:10000});if(results)link=articleLink(results.text,article.title,results.url);onTrace({stage:'search',found:!!results,chars:results?.text?.length||0,matched:!!link,title:results?.text?.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.slice(0,180)});
    break;
   }
  }
- if(!link||new URL(link).hostname.replace(/^www\./,'')!==new URL(home.url).hostname.replace(/^www\./,''))return null;
+ onTrace({stage:'link',found:!!link});if(!link||new URL(link).hostname.replace(/^www\./,'')!==new URL(home.url).hostname.replace(/^www\./,''))return null;
  const page=await read(link,{timeoutMs:10000});
  if(!page||new URL(page.url).hostname.replace(/^www\./,'')!==new URL(home.url).hostname.replace(/^www\./,''))return null;
  return page;
