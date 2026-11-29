@@ -6,12 +6,13 @@ import {findCoverage,combineCoverage} from '../lib/news-coverage.mjs';
 import {getStore} from '@netlify/blobs';
 import {createSummaryCache} from '../lib/news-summary-cache.mjs';
 export const cachedSummary=createSummaryCache({getStore:()=>getStore({name:'atlas-dev-public-summaries',consistency:'strong'}),build,onError:(operation,error)=>console.warn('Atlas summary storage failed',{operation,message:error.message})});
-export default async function(req){
+export function allowSourceDiagnostics(req,context){return new URL(req.url).hostname==='dev--atlas-osint.netlify.app'&&(!context?.deploy?.context||context.deploy.context==='branch-deploy');}
+export default async function(req,context){
  if(req.method!=='GET')return new Response('Method not allowed',{status:405});
  const id=new URL(req.url).searchParams.get('id');if(!/^[a-f0-9]{64}$/.test(id||''))return new Response('Invalid article',{status:400});
  // Source-only diagnosis is restricted to this dev branch and never invokes AI.
  if(new URL(req.url).searchParams.get('inspect')==='source'){
-  if(process.env.CONTEXT!=='branch-deploy'||process.env.BRANCH!=='dev')return new Response('Not found',{status:404});
+  if(!allowSourceDiagnostics(req,context))return new Response('Not found',{status:404});
   const article=await articleFromRequest(id,new URL(req.url).searchParams.get('q'));const trace=[];
   const page=article&&await sourceArticle(article,{onTrace:t=>trace.push(t)});
   return Response.json({found:!!page,paragraphs:page?extractArticle(page.text,article.title)?.length||0:0,article:article?{title:article.title,sourceUrl:article.sourceUrl}:null,trace},{headers:{'Cache-Control':'no-store'}});
