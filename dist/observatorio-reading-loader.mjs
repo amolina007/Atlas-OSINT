@@ -1,31 +1,24 @@
 import {createReadingCache} from './observatorio-reading-cache.mjs';
-export function createReadingLoader({storage,fetcher=fetch,now=Date.now,onReady=()=>{},onSettled=()=>{}}={}){
- const cache=createReadingCache(storage),pending=new Map(),attempted=new Set();let queue=[],active=0,starts=[];
- function load(article,background=false){
-  const saved=article.reading?.status==='ready'?article.reading:cache.get(article.id);if(saved)return Promise.resolve(saved);
+// No queue, observer or timer: only an explicit reader action may call load().
+export function createReadingLoader({storage,fetcher=fetch,now=Date.now,onReady=()=>{},onSettled=()=>{},retryMs=60000}={}){
+ const cache=createReadingCache(storage),pending=new Map(),failures=new Map();
+ const get=article=>article.reading?.status==='ready'?article.reading:cache.get(article.id);
+ const retryAfter=article=>Math.max(0,(failures.get(article.id)?.until||0)-now());
+ function load(article){
+  const saved=get(article);if(saved)return Promise.resolve(saved);
   if(pending.has(article.id))return pending.get(article.id);
-  const task=(async()=>{const r=await fetcher('/.netlify/functions/news-summary?id='+article.id+(article.searchQuery?'&q='+encodeURIComponent(article.searchQuery):''),{signal:AbortSignal.timeout(55000),priority:background?'low':'high'});if(!r.ok)throw Error(r.status===429?'rate':'request');const data=await r.json();cache.set(article.id,data);if(data.status==='ready')onReady(article.id);return data;})();
-  pending.set(article.id,task);task.finally(()=>{pending.delete(article.id);onSettled(article.id);}).catch(()=>{});return task;
+  if(retryAfter(article))return Promise.reject(Object.assign(new Error('cooldown'),{retryAfterMs:retryAfter(article)}));
+  const task=Promise.resolve().then(async()=>{
+   try{
+    const r=await fetcher('/.netlify/functions/news-summary?id='+encodeURIComponent(article.id)+(article.searchQuery?'&q='+encodeURIComponent(article.searchQuery):''),{signal:AbortSignal.timeout(55000),priority:'high'});
+    if(!r.ok)throw Object.assign(new Error(r.status===429?'rate':'request'),{retryAfterMs:Math.max(retryMs,(Number(r.headers?.get('Retry-After'))||0)*1000)});
+    const data=await r.json();
+    if(data.status!=='ready')throw Object.assign(new Error('unavailable'),{retryAfterMs:3600000});
+    cache.set(article.id,data);failures.delete(article.id);onReady(article.id);return data;
+   }catch(error){failures.set(article.id,{until:now()+Math.max(retryMs,error.retryAfterMs||0)});throw error;}
+   finally{pending.delete(article.id);onSettled(article.id);}
+  });
+  pending.set(article.id,task);return task;
  }
- return {isPending:article=>!cache.get(article.id)&&(!attempted.has(article.id)||pending.has(article.id)),get:article=>article.reading?.status==='ready'?article.reading:cache.get(article.id),load,
-  update(articles){queue=articles.filter(a=>a.reading?.status!=='ready'&&!cache.get(a.id)&&!attempted.has(a.id)&&!pending.has(a.id));},
-  prioritize(ids){const rank=new Map(ids.map((id,i)=>[id,i]));queue.sort((a,b)=>(rank.get(a.id)??999)-(rank.get(b.id)??999));},
-  tick(){starts=starts.filter(t=>now()-t<60000);if(active>=2||starts.length>=4)return;const article=queue.shift();if(!article)return;
-   if(cache.get(article.id)||pending.has(article.id)||attempted.has(article.id))return;
-   attempted.add(article.id);starts.push(now());active++;load(article,true).catch(()=>{}).finally(()=>active--);
-  }
- };
-}
-export function observeReadingPreparation(loader){
- let observer;const visible=new Set();
- setInterval(()=>{
-  if(document.visibilityState!=='visible'||(location.hash&&location.hash!=='#feed')||document.querySelector('dialog[open]')||navigator.connection?.saveData)return;
-  loader.prioritize([...visible]);loader.tick();
- },1500);
- return (root,articles)=>{
-  loader.update(articles);visible.clear();observer?.disconnect();
-  if(typeof IntersectionObserver!=='function')return;
-  observer=new IntersectionObserver(entries=>{for(const e of entries){const id=e.target.dataset.photoId;if(e.isIntersecting)visible.add(id);else visible.delete(id);}},{rootMargin:'150px'});
-  root.querySelectorAll('[data-photo-id]').forEach(el=>observer.observe(el));
- };
+ return {get,load,retryAfter,isPending:article=>pending.has(article.id)};
 }

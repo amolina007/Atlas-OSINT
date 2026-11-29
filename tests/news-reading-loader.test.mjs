@@ -1,22 +1,9 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {createReadingLoader} from '../dist/observatorio-reading-loader.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import{readFile}from'node:fs/promises';
+import{createReadingLoader}from'../dist/observatorio-reading-loader.mjs';
 const ready={status:'ready',what:[{text:'Hecho',source:1}],context:[],sources:[{id:1}],generatedAt:'2026-11-05'};
-const flush=()=>new Promise(r=>setImmediate(r));
-test('background and opening share one request, ready readings need no fetch',async()=>{
- let resolve,calls=0;const loader=createReadingLoader({fetcher:()=>{calls++;return new Promise(r=>resolve=r);}});
- loader.update([{id:'a',searchQuery:'tema'}]);loader.tick();const opened=loader.load({id:'a'});assert.equal(calls,1);
- resolve({ok:true,json:async()=>ready});assert.deepEqual(await opened,ready);assert.deepEqual(loader.get({id:'a'}),ready);await loader.load({id:'a'});assert.equal(calls,1);
-});
-test('queue prioritizes visible cards, replaces obsolete filters and limits concurrency',async()=>{
- const calls=[],resolvers=[];const loader=createReadingLoader({fetcher:(url,options)=>{calls.push({url,options});return new Promise(r=>resolvers.push(r));}});
- loader.update([{id:'a'},{id:'b'},{id:'c'}]);loader.prioritize(['c']);loader.tick();loader.tick();loader.tick();assert.equal(calls.length,2);assert.ok(calls[0].url.endsWith('id=c'));assert.equal(calls[0].options.priority,'low');
- loader.update([{id:'new'}]);resolvers.forEach(r=>r({ok:true,json:async()=>ready}));await flush();loader.tick();assert.ok(calls[2].url.endsWith('id=new'));resolvers[2]({ok:true,json:async()=>ready});await flush();
-});
-test('background budget leaves capacity for manual reads; failures are not retried on render',async()=>{
- let time=0,calls=0;const loader=createReadingLoader({now:()=>time,fetcher:async()=>{calls++;return {ok:false,status:429};}});
- for(let i=0;i<6;i++){loader.update([{id:String(i)}]);loader.tick();await flush();}assert.equal(calls,4);
- await assert.rejects(loader.load({id:'manual'}));assert.equal(calls,5);
- time=61000;loader.update([{id:'0'}]);loader.tick();await flush();assert.equal(calls,5);
- loader.update([{id:'fresh'}]);loader.tick();await flush();assert.equal(calls,6);
-});
+const memory=()=>{const map=new Map();return{getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)}};
+test('idle loader never schedules background work; feed has no preparation connection',async()=>{let calls=0;const loader=createReadingLoader({fetcher:async()=>{calls++;return{ok:true,json:async()=>ready}}});assert.equal(loader.isPending({id:'a'}),false);assert.equal(loader.update,undefined);assert.equal(loader.tick,undefined);await new Promise(r=>setTimeout(r,25));assert.equal(calls,0);const source=await readFile(new URL('../dist/observatorio-news.mjs',import.meta.url),'utf8');assert.doesNotMatch(source,/observeReadingPreparation|prepareReadings|readings\.load\(/);});
+test('double request shares the same promise and persistent local cache survives reload',async()=>{let resolve,calls=0;const storage=memory(),loader=createReadingLoader({storage,fetcher:()=>{calls++;return new Promise(r=>resolve=r)}});const a=loader.load({id:'a'}),b=loader.load({id:'a'});assert.equal(a,b);assert.equal(loader.isPending({id:'a'}),true);await Promise.resolve();assert.equal(calls,1);resolve({ok:true,json:async()=>ready});assert.deepEqual(await a,ready);assert.equal(loader.isPending({id:'a'}),false);assert.deepEqual(await loader.load({id:'a'}),ready);const reloaded=createReadingLoader({storage,fetcher:()=>{throw Error('unexpected request')}});assert.deepEqual(await reloaded.load({id:'a'}),ready);assert.equal(calls,1);});
+test('HTTP failure respects Retry-After and retries only after a manual request',async()=>{let time=0,calls=0;const loader=createReadingLoader({now:()=>time,fetcher:async()=>{calls++;return calls===1?{ok:false,status:429,headers:new Headers({'Retry-After':'120'})}:{ok:true,json:async()=>ready}}});await assert.rejects(loader.load({id:'a'}));assert.equal(loader.retryAfter({id:'a'}),120000);time=119999;await assert.rejects(loader.load({id:'a'}),/cooldown/);assert.equal(calls,1);time=120001;assert.equal(calls,1);assert.deepEqual(await loader.load({id:'a'}),ready);assert.equal(calls,2);});
+test('network errors, brief and unavailable results are not persisted or retried in a loop',async()=>{for(const response of [new Error('offline'),{ok:true,json:async()=>({status:'brief'})},{ok:true,json:async()=>({status:'unavailable'})}]){let time=0,calls=0;const loader=createReadingLoader({now:()=>time,fetcher:async()=>{calls++;if(response instanceof Error)throw response;return response}});await assert.rejects(loader.load({id:'a'}));await assert.rejects(loader.load({id:'a'}),/cooldown/);assert.equal(calls,1);assert.equal(loader.get({id:'a'}),null);time=3600001;assert.equal(calls,1);}});
+test('embedded ready readings need neither network nor a second cache',async()=>{const loader=createReadingLoader({fetcher:()=>{throw Error('unexpected')}});assert.deepEqual(await loader.load({id:'a',reading:ready}),ready);});
