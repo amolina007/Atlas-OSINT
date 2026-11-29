@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSummaryCache} from '../netlify/lib/news-summary-cache.mjs';
 import {createReadingCache} from '../dist/observatorio-reading-cache.mjs';
-const data={status:'ready',what:[{text:'Hecho verificado',source:1}],context:[],sources:[{id:1,url:'https://example.com/news'}],generatedAt:'2026-11-05T12:00:00Z'};
+const data={status:'ready',what:[{text:'Hecho verificado',source:1}],context:[{text:'Contexto verificado',source:1}],sources:[{id:1,url:'https://example.com/news'}],generatedAt:'2026-11-05T12:00:00Z'};
 test('durable summaries survive new server instances and different search queries',async()=>{
  const rows=new Map();let builds=0;const deps={getStore:()=>({get:async k=>rows.get(k),setJSON:async(k,v)=>rows.set(k,v)}),build:async()=>{builds++;return data;}};
  const first=createSummaryCache(deps);assert.equal((await first('id','query')).cache,'generated');
