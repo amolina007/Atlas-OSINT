@@ -2,17 +2,18 @@ import {parse} from './headlines.mjs';
 import {publicText,sourceArticle} from './news-images.mjs';
 import {extractArticle} from './news-summary.mjs';
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const stop=new Set('para como desde sobre entre tras ante contra noticia noticias nuevo nueva nuevos nuevas ultimo ultima dice dijo tras tiene durante esta este estos estas the and with from'.split(' '));
-const words=s=>new Set((norm(s).match(/[a-z0-9]{3,}/g)||[]).filter(w=>!stop.has(w)));
+const stop=new Set('de la el al lo un en es su ha se si no le me mi te tu ya por con del los las que una uno of for para como desde sobre entre tras ante contra noticia noticias nuevo nueva nuevos nuevas ultimo ultima dice dijo tras tiene durante esta este estos estas the and with from'.split(' '));
+const words=s=>new Set((norm(s).match(/[a-z0-9]{2,}/g)||[]).filter(w=>!stop.has(w)));
 const host=s=>{try{return new URL(s).hostname.toLowerCase().replace(/^www\./,'')}catch{return null}};
 export function coverageCandidates(original,rows){
  const date=Date.parse(original.publishedAt),tokens=words(original.title),publisher=host(original.sourceUrl),seen=new Set(),counts=new Map();
- return rows.map((a,order)=>({a,order,score:[...words(a.title)].filter(w=>tokens.has(w)).length})).filter(({a,score})=>a.id!==original.id&&norm(a.source)!==norm(original.source)&&host(a.sourceUrl)&&host(a.sourceUrl)!==publisher&&Number.isFinite(Date.parse(a.publishedAt))&&Math.abs(Date.parse(a.publishedAt)-date)<=3*86400000&&score>=2).sort((a,b)=>b.score-a.score||a.order-b.order).filter(({a})=>{const pub=host(a.sourceUrl),key=pub+'|'+norm(a.title)+'|'+a.publishedAt;if(seen.has(key)||(counts.get(pub)||0)>=2)return false;seen.add(key);counts.set(pub,(counts.get(pub)||0)+1);return true;}).slice(0,9).map(x=>x.a);
+ return rows.map((a,order)=>({a,order,score:[...words(a.title)].filter(w=>tokens.has(w)).length})).filter(({a,score})=>a.id!==original.id&&norm(a.source)!==norm(original.source)&&host(a.sourceUrl)&&host(a.sourceUrl)!==publisher&&Number.isFinite(Date.parse(a.publishedAt))&&Math.abs(Date.parse(a.publishedAt)-date)<=7*86400000&&score>=2).sort((a,b)=>b.score-a.score||a.order-b.order).filter(({a})=>{const pub=host(a.sourceUrl),key=pub+'|'+norm(a.title)+'|'+a.publishedAt;if(seen.has(key)||(counts.get(pub)||0)>=2)return false;seen.add(key);counts.set(pub,(counts.get(pub)||0)+1);return true;}).slice(0,9).map(x=>x.a);
 }
 export function coverageQueries(article,extra=[]){
  const full=article.title.replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim().slice(0,220);
  const keywords=full.split(/\s+/).filter(w=>w.length>=3&&!stop.has(norm(w))).slice(0,8).join(' ');
- return [...new Set([full,keywords,...extra.filter(x=>typeof x==='string'&&x.length<=220).slice(0,1)])].filter(Boolean).slice(0,3);
+ const anchors=(article.title.match(/\b[A-ZÁÉÍÓÚÑ][\p{L}\p{N}]{1,}/gu)||[]).filter(w=>!stop.has(norm(w))).slice(0,2);const tail=[...words(full)].slice(-2);const focused=[...new Set([...anchors,...tail])].join(' ');
+ return [...new Set([full,keywords,focused,...extra.filter(x=>typeof x==='string'&&x.length<=220).slice(0,1)])].filter(Boolean).slice(0,3);
 }
 export async function findCoverage(article,{read=publicText,resolve=sourceArticle,queries=[],budgetMs=18000}={}){
  // Fixed public RSS discovery; metadata only locates documents, never becomes evidence.

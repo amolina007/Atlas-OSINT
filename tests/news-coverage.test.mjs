@@ -27,7 +27,9 @@ test('continues beyond the first four inaccessible publishers',async()=>{
 
 test('ranking allows a relevant second article from a publisher and rejects other places, stale dates and the original host alias',()=>{
  const other={...candidate,title:'Festival solidario en Chillán abre sus puertas',id:'second'};
- const rows=[{...candidate,title:'Un festival deportivo en Santiago',id:'unrelated'},other,{...candidate,id:'alias',source:'Alias',sourceUrl:'https://www.uno.example'},{...candidate,id:'old',publishedAt:'2026-10-30T12:00:00Z'}];assert.deepEqual(coverageCandidates(original,rows),[other]);
+ const rows=[{...candidate,title:'Un festival deportivo en Santiago',id:'unrelated'},other,{...candidate,id:'alias',source:'Alias',sourceUrl:'https://www.uno.example'},{...candidate,id:'old',publishedAt:'2026-10-25T12:00:00Z'}];assert.deepEqual(coverageCandidates(original,rows),[other]);
 });
 import{verifiedCoverageMatches,coverageQueries}from'../netlify/lib/news-coverage.mjs';
 test('matching requires an actual paragraph and literal evidence, not just model indices',()=>{const docs=[{paragraphs:[{id:1,text:'El festival solidario de Chillán abrió el 4 de noviembre con músicos de la comuna.'}]}];assert.equal(verifiedCoverageMatches([0],docs).length,0);assert.equal(verifiedCoverageMatches([{index:0,paragraph:99,evidence:'El festival solidario de Chillán'}],docs).length,0);assert.equal(verifiedCoverageMatches([{index:0,paragraph:1,evidence:'Un ataque que no está en la fuente'}],docs).length,0);assert.equal(verifiedCoverageMatches([{index:0,paragraph:1,evidence:'El festival solidario de Chillán'}],docs).length,1);assert.ok(coverageQueries(original).length<=3);});
+
+test('publication lag does not discard coverage of the same incident; acronym headlines retain useful anchors',()=>{const delayed={...candidate,publishedAt:'2026-10-31T12:00:00Z'};assert.deepEqual(coverageCandidates(original,[delayed]),[delayed]);const q=coverageQueries({title:'Citi hace al cliente responsable de los errores de su IA'});assert.ok(q.some(q=>q.includes('Citi')&&q.includes('IA')));});
