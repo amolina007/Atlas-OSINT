@@ -12,3 +12,9 @@ Cambios:
 - No se reactiva observeReadingPreparation, cola, tick ni temporizador; la solicitud sigue siendo explícita. No se modifica main, producción, plan, facturación, variables ni bases de datos.
 
 Validación local: pruebas nuevas para el plazo acotado, rechazo de otros titulares/dominios y recuperación desde fallos antiguos conservando resultados válidos. Pruebas anteriores de carga bajo demanda, doble toque, errores, caché local y Blobs conservadas. La prueba real posterior debe usar un único caso y verificar status ready, fuentes y fecha de generación idénticas al reabrir, con X-Atlas-Summary-Cache stored/memory en la comprobación del servidor.
+
+## Causa confirmada en el entorno remoto
+
+Observability de Netlify registró el 29-11-2026 a las 20:44:03 UTC: host ecosistemastartup.com, HTTP 403, reason Unavailable. La búsqueda local lenta era un problema adicional, pero no explicaba por sí sola el rechazo remoto. No se elude ese bloqueo ni se fabrica una síntesis del titular.
+
+La selección de consultas con IA se retira antes de encontrar evidencia: se usan las consultas deterministas existentes (titular, nombres y palabras clave); únicamente con texto recuperado puede invocarse OpenAI para selección de fuentes, redacción y auditoría. Un medio bloqueado sin otra fuente válida ya no gasta llamadas OpenAI. El diagnóstico `inspect=source` solo admite el host dev; devuelve etapas y conteos, nunca genera texto ni cambia el caché de síntesis.
