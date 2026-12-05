@@ -87,7 +87,7 @@ test('Feed, fuentes, apertura y compartir por fecha usan una identidad de coment
   assert.match(root.querySelector('img').src,/tiraje-moneda/);
   assert.equal(target,editionId('2026-12-05'));
   root.querySelector('.daily-edition-share').click();
-  assert.equal(root.querySelector('.daily-edition-share-status input').value,'https://dev.convergenciaaura.cl/atlas/?tiraje=2026-12-05#atlas-feed');
+  assert.equal(root.querySelector('.daily-edition-share-status input').value,'https://dev.convergenciaaura.cl/atlas/?tiraje=2026-12-05&turno=manana#atlas-feed');
 });
 
 
@@ -123,9 +123,26 @@ test('cada turno se guarda una vez y se oculta hasta su hora en Atlas y Core',as
   assert.equal(rows.size,2);
   assert.notEqual(rows.get(editionKey(day,'manana')).id,rows.get(editionKey(day,'noche')).id);
   const afterMorning=await (await read('?list=1','2026-12-06T12:00:00Z')).json();
-  assert.deepEqual(afterMorning.editions.map(e=>e.slot),['manana',undefined]);
+  assert.deepEqual(afterMorning.editions.map(e=>e.slot),['manana','manana']);
   const afterNight=await (await read('?list=1','2026-12-07T00:00:00Z')).json();
-  assert.deepEqual(afterNight.editions.map(e=>e.slot),['noche','manana',undefined]);
+  assert.deepEqual(afterNight.editions.map(e=>e.slot),['noche','manana','manana']);
   assert.equal(editionLink('https://dev.convergenciaaura.cl/atlas/',day,'noche'),'https://dev.convergenciaaura.cl/atlas/?tiraje=2026-12-06&turno=noche#atlas-feed');
   assert.equal((await (await read('?date=2026-12-05','2026-12-07T00:00:00Z')).json()).edition.id,launchEdition.id);
+});
+
+
+test('primera edición con corte a las 09:00, URL retrocompatible y una sola tarjeta',async()=>{
+  const url='https://dev--atlas-osint.netlify.app/.netlify/functions/daily-edition';
+  const read=async(query,instant)=>(await readEditions(new Request(url+query),new Date(instant),{get:async()=>null})).json();
+  const before=await read('?list=1','2026-12-05T11:59:59Z');
+  assert.deepEqual(before.editions,[]);
+  const now='2026-12-05T12:00:00Z';
+  for(const query of ['?list=1','?date=2026-12-05','?date=2026-12-05&slot=manana']){
+    const payload=await read(query,now);
+    assert.equal(payload.editions.length,1);
+    assert.equal(payload.edition.id,editionId('2026-12-05'));
+    assert.equal(payload.edition.inaugural,true);
+    assert.equal(payload.edition.cutoffAt,'2026-12-05T12:00:00.000Z');
+    assert.ok(payload.edition.stories.every(story=>Date.parse(story.publishedAt||story.publishedOn)<=Date.parse(now)));
+  }
 });

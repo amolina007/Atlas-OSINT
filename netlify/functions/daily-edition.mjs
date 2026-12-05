@@ -29,8 +29,8 @@ export async function readEditions(request,now,store) {
         if(edition)editions.push(edition);
       }else{
         const daily=await dayEditions(day);
-        const original=daily.find(item=>!item.slot);
-        editions.push(...(original?[original,...daily.filter(item=>item.slot)]:daily));
+        const original=daily.find(item=>item.inaugural||!item.slot);
+        editions.push(...(original?[original,...daily.filter(item=>item.id!==original.id)]:daily));
       }
     }else{
       const limit=list?4:1;
@@ -54,16 +54,18 @@ export async function readEditions(request,now,store) {
   function blobs(){return store??=editionStore();}
 
   async function dayEditions(date){
-    return (await Promise.all([...latestSlots.map(key=>get(date,key)),legacy(date)])).filter(Boolean);
+    const keys=date===launchEdition.date?latestSlots:[...latestSlots,null];
+    return (await Promise.all(keys.map(key=>get(date,key)))).filter(Boolean);
   }
 
   async function legacy(date){
-    if(date===launchEdition.date&&+cutoffFor(date)<=+now)return launchEdition;
+    if(date===launchEdition.date)return null;
     return get(date,null);
   }
 
   async function get(date,key){
     if(date<launchEdition.date||+cutoffFor(date,key)>+now)return null;
+    if(date===launchEdition.date&&key===launchEdition.slot)return launchEdition;
     const saved=await blobs().get(editionKey(date,key),{type:'json'});
     return saved&&Date.parse(saved.publishedAt)<=+now?saved:null;
   }
