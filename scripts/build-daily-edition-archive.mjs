@@ -39,7 +39,6 @@ async function fetchPage(url,limit=220_000){
  }catch{return null;}
 }
 
-const datePart=value=>value?.slice(0,10);
 const isoUTC=value=>{
  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value||''))return null;
  const t=Date.parse(value);
