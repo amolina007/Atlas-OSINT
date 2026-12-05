@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {JSDOM} from 'jsdom';
+import {access} from 'node:fs/promises';
+import {historicalCover} from '../netlify/lib/daily-edition-archive-cover.mjs';
 import {cutoffFor,editionId,editionKey,localTime,publishEdition,selectStories,stagingSlot} from '../netlify/lib/daily-edition.mjs';
 import {devEditionHost,stageDailyEdition} from '../netlify/lib/daily-edition-store.mjs';
 import readEdition,{readEditions} from '../netlify/functions/daily-edition.mjs';
@@ -175,7 +177,8 @@ test('el archivo histórico tiene fuentes y corte válido, y queda fuera del Fee
   assert.deepEqual(all.editions.map(e=>e.id),[launchEdition.id]);
   assert.deepEqual(all.archive,{first:archive.first,last:archive.last});
   const old=await (await readEditions(new Request(endpoint+'?date=2026-10-14&slot=noche'),now,store)).json();
-  assert.deepEqual(old.edition,archive.editions['2026-10-14/noche']);
+  const expected=archive.editions['2026-10-14/noche'];
+  assert.deepEqual(old.edition,{...expected,image:historicalCover(expected.stories[0])});
 });
 
 test('el trabajador de dev prepara la edición nocturna en una ejecución y tolera duplicados',async()=>{
@@ -234,4 +237,17 @@ test('Atlas sustituye automáticamente la portada de la mañana por una sola edi
   assert.equal(calls,2);
   assert.equal(root.querySelectorAll('.daily-edition-card').length,1);
   assert.equal(root.querySelector('.daily-edition-card').dataset.editionId,night.id);
+});
+
+
+test('las 104 ediciones históricas tienen ilustración temática disponible',async()=>{
+  const covers=new Set();
+  for(const edition of Object.values(archive.editions)){
+    const image=historicalCover(edition.stories[0]);
+    assert.equal(image.editorial,true);
+    assert.ok(image.alt);
+    covers.add(image.asset);
+  }
+  assert.equal(covers.size,8);
+  for(const asset of covers)await access(new URL('../dist/'+asset,import.meta.url));
 });

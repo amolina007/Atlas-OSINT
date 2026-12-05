@@ -113,8 +113,10 @@ export function initDailyEdition({root,db,esc,fetcher=fetch,interactions=montarI
     const photoQuery=new URLSearchParams({photo:edition.date});
     if(edition.slot)photoQuery.set('slot',edition.slot);
     const story=entry=>`<span class="daily-edition-section">${esc(entry.section)}</span><h3><a href="${esc(safeURL(entry.url))}" target="_blank" rel="noopener noreferrer">${esc(entry.title)}</a></h3>${entry.deck?`<p>${esc(entry.deck)}</p>`:''}<a class="daily-edition-source" href="${esc(safeURL(entry.url))}" target="_blank" rel="noopener noreferrer">${esc(entry.source)} ↗</a>`;
+    const asset=edition.image?.asset;
+    const art=/^tiraje-archivo-[a-z]+\.webp$/.test(asset||'')?asset:'tiraje-moneda.webp';
     const image=edition.image?.editorial
-      ? '<figure><img width="1200" height="800" src="tiraje-moneda.webp" alt="Ilustración de la fachada del Palacio de La Moneda"><figcaption>Ilustración editorial</figcaption></figure>'
+      ? `<figure><img width="1200" height="800" src="${esc(art)}" alt="${esc(edition.image.alt||'Ilustración de la fachada del Palacio de La Moneda')}"><figcaption>Ilustración editorial</figcaption></figure>`
       : edition.image?.key
         ? `<figure><img src="${endpoint}?${esc(photoQuery.toString())}" width="1200" height="800" alt="${esc(edition.image.alt)}"><figcaption><a href="${esc(safeURL(edition.image.url))}" target="_blank" rel="noopener noreferrer">Foto de ${esc(edition.image.source)} ↗</a></figcaption></figure>`
         : '';

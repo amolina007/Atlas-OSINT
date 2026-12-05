@@ -2,6 +2,7 @@ import {cutoffFor,editionHours,editionKey,localTime,validDay} from '../lib/daily
 import {devEditionHost,editionStore} from '../lib/daily-edition-store.mjs';
 import {launchEdition} from '../lib/daily-edition-launch.mjs';
 import archive from '../lib/daily-edition-archive.json' with {type:'json'};
+import {historicalCover} from '../lib/daily-edition-archive-cover.mjs';
 
 const latestSlots=['noche','manana'];
 const archiveRange={first:archive.first,last:archive.last};
@@ -83,7 +84,10 @@ export async function readEditions(request,now,store) {
 
   async function get(date,key){
     if(+cutoffFor(date,key)>+now)return null;
-    if(date<launchEdition.date)return key?archive.editions[date+'/'+key]??null:null;
+    if(date<launchEdition.date){
+      const entry=archive.editions[date+'/'+key];
+      return entry?{...entry,image:historicalCover(entry.stories[0])}:null;
+    }
     if(date===launchEdition.date&&key===launchEdition.slot)return launchEdition;
     const saved=await blobs().get(editionKey(date,key),{type:'json'});
     return saved&&Date.parse(saved.publishedAt)<=+now?saved:null;
