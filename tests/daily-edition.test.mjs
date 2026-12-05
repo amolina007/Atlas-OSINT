@@ -3,9 +3,10 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {JSDOM} from 'jsdom';
 import {cutoffFor,editionId,editionKey,localTime,publishEdition,selectStories,stagingSlot} from '../netlify/lib/daily-edition.mjs';
-import {devEditionHost} from '../netlify/lib/daily-edition-store.mjs';
+import {devEditionHost,stageDailyEdition} from '../netlify/lib/daily-edition-store.mjs';
 import readEdition,{readEditions} from '../netlify/functions/daily-edition.mjs';
 import {launchEdition} from '../netlify/lib/daily-edition-launch.mjs';
+import archive from '../netlify/lib/daily-edition-archive.json' with {type:'json'};
 import {initDailyEdition,editionLink} from '../dist/observatorio-daily-edition.mjs';
 
 const stories=[
@@ -145,4 +146,92 @@ test('primera edición con corte a las 09:00, URL retrocompatible y una sola tar
     assert.equal(payload.edition.cutoffAt,'2026-12-05T12:00:00.000Z');
     assert.ok(payload.edition.stories.every(story=>Date.parse(story.publishedAt||story.publishedOn)<=Date.parse(now)));
   }
+});
+
+
+test('el archivo histórico tiene fuentes y corte válido, y queda fuera del Feed vigente',async()=>{
+  assert.equal(archive.first,'2026-10-14');
+  assert.equal(archive.last,'2026-12-04');
+  assert.equal(Object.keys(archive.editions).length,104);
+  for(const [key,edition] of Object.entries(archive.editions)){
+    assert.equal(key,edition.date+'/'+edition.slot);
+    assert.equal(edition.id,editionId(edition.date,edition.slot));
+    assert.equal(edition.cutoffAt,cutoffFor(edition.date,edition.slot).toISOString());
+    assert.equal(edition.historical,true);
+    assert.equal(edition.publishedAt,null);
+    assert.ok(edition.stories.length>=3&&edition.stories.length<=4);
+    assert.ok(new Set(edition.stories.map(s=>s.source)).size>=2);
+    assert.equal(new Set(edition.stories.map(s=>s.url)).size,edition.stories.length);
+    for(const story of edition.stories){
+      assert.ok(story.url.startsWith('https://'));
+      assert.ok(new Date(story.publishedAt)<=new Date(edition.cutoffAt));
+      assert.ok(new Date(story.publishedAt)>new Date(edition.cutoffAt)-86400_000);
+    }
+  }
+  const endpoint='https://dev--atlas-osint.netlify.app/.netlify/functions/daily-edition';
+  const now=new Date('2026-12-05T19:00:00Z');
+  const store={get:async()=>null};
+  const all=await (await readEditions(new Request(endpoint+'?list=1'),now,store)).json();
+  assert.deepEqual(all.editions.map(e=>e.id),[launchEdition.id]);
+  assert.deepEqual(all.archive,{first:archive.first,last:archive.last});
+  const old=await (await readEditions(new Request(endpoint+'?date=2026-10-14&slot=noche'),now,store)).json();
+  assert.deepEqual(old.edition,archive.editions['2026-10-14/noche']);
+});
+
+test('el trabajador de dev prepara la edición nocturna en una ejecución y tolera duplicados',async()=>{
+  const night='2026-12-05';
+  const instant=new Date('2026-12-05T23:07:00Z');
+  const articles=stories.map(article=>({...article,publishedAt:'2026-12-05T19:00:00Z'}));
+  const rows=new Map();
+  const store={
+    get:async key=>rows.get(key),
+    setJSON:async(key,value)=>{
+      if(rows.has(key))return {modified:false};
+      rows.set(key,value);return {modified:true};
+    }
+  };
+  const [first,retry]=await Promise.all([1,2].map(()=>stageDailyEdition(articles,instant,{store,photo:async()=>null})));
+  assert.equal(rows.size,1);
+  assert.deepEqual([first.state,retry.state].sort(),['existing','published']);
+  assert.equal(first.edition.id,editionId(night,'noche'));
+  assert.equal(retry.edition.id,first.edition.id);
+  const endpoint='https://dev--atlas-osint.netlify.app/.netlify/functions/daily-edition';
+  const read=async time=>(await readEditions(new Request(endpoint+'?list=1'),new Date(time),store)).json();
+  const queued=await read('2026-12-05T23:59:59Z');
+  assert.deepEqual(queued.editions.map(e=>e.id),[launchEdition.id]);
+  assert.equal(queued.refreshAt,'2026-12-06T00:00:00.000Z');
+  const opened=await read('2026-12-06T00:00:00Z');
+  assert.deepEqual(opened.editions.map(e=>e.id),[first.edition.id,launchEdition.id]);
+  assert.equal(opened.refreshAt,'2026-12-06T12:00:00.000Z');
+});
+
+
+test('Atlas sustituye automáticamente la portada de la mañana por una sola edición nocturna',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:new Date('2026-12-05T23:59:59.950Z')});
+  const {window}=new JSDOM('<section id="atlas-feed"><div class="atlas-feed-heading"></div></section>',{
+    url:'https://dev.convergenciaaura.cl/atlas/#atlas-feed',pretendToBeVisual:true
+  });
+  for(const name of ['document','location','history','MutationObserver','navigator']){
+    const descriptor=Object.getOwnPropertyDescriptor(globalThis,name);
+    Object.defineProperty(globalThis,name,{configurable:true,value:window[name]});
+    t.after(()=>descriptor?Object.defineProperty(globalThis,name,descriptor):delete globalThis[name]);
+  }
+  t.after(()=>window.close());
+  const root=window.document.querySelector('section');
+  const cutoffAt='2026-12-06T00:00:00.000Z';
+  const night={...launchEdition,id:editionId('2026-12-05','noche'),slot:'noche',cutoffAt,publishedAt:cutoffAt};
+  let calls=0;
+  initDailyEdition({root,db:{},esc:String,interactions:async()=>{},fetcher:async()=>{
+    calls++;
+    return Response.json({edition:calls===1?launchEdition:night,refreshAt:calls===1?cutoffAt:null,archive:{first:archive.first,last:archive.last}});
+  }});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(root.querySelector('.daily-edition-card').dataset.editionId,launchEdition.id);
+  assert.equal(root.querySelector('input[type=date]').min,archive.first);
+  assert.equal(root.querySelector('[data-edition-archive]').hidden,false);
+  t.mock.timers.tick(1250);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls,2);
+  assert.equal(root.querySelectorAll('.daily-edition-card').length,1);
+  assert.equal(root.querySelector('.daily-edition-card').dataset.editionId,night.id);
 });

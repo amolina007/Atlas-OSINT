@@ -13,11 +13,17 @@ export function devEditionHost(request,context) {
 export const editionStore=()=>getStore({name:'atlas-dev-editorial-editions-v1',consistency:'strong'});
 
 
-export async function stageDailyEdition(articles,now=new Date()) {
+export async function stageDailyEdition(articles,now=new Date(),{store,photo=saveLeadImage}={}) {
   const {day}=localTime(now),slot=stagingSlot(now);
   if(!slot||day<launchEdition.date||(day===launchEdition.date&&slot==='manana'))return;
-  const store=editionStore();
-  const result=await publishEdition(store,day,{now,articles,slot,leadImage:async article=>{
+  const target=store??editionStore();
+  const result=await publishEdition(target,day,{now,articles,slot,
+    leadImage:article=>photo(target,article,day,slot)});
+  console.info('Atlas tiraje dev',day,slot,result.state);
+  return result;
+}
+
+async function saveLeadImage(store,article,day,slot){
     const image=await sourceImage(article);
     if(!image)return null;
     const file=await publicText(image.url,0,true,{signal:AbortSignal.timeout(6000)});
@@ -27,6 +33,4 @@ export async function stageDailyEdition(articles,now=new Date()) {
     const key='photos/'+day+'/'+slot+'/'+digest;
     await store.set(key,file.bytes,{metadata:{type},onlyIfNew:true});
     return {key,source:image.source,url:image.articleUrl,alt:image.alt||'Fotografía de la fuente'};
-  }});
-  console.info('Atlas tiraje dev',day,slot,result.state);
 }

@@ -30,12 +30,13 @@ export function initDailyEdition({root,db,esc,fetcher=fetch,interactions=montarI
   panel.className='daily-edition-panel';
   panel.setAttribute('aria-label','Atlas Editorial');
   (root.querySelector('.atlas-feed-heading')||root.firstElementChild)?.after(panel);
-  panel.innerHTML='<div class="daily-edition-tools"><label>Buscar una edición por fecha <input type="date"></label><label>Edición <select><option value="">Disponible</option><option value="manana">Mañana · 09:00</option><option value="noche">Noche · 21:00</option></select></label><button type="button" data-edition-today>Última edición</button></div><p class="daily-edition-feedback" role="status"></p><div class="daily-edition-slot"></div>';
+  panel.innerHTML='<div class="daily-edition-tools"><label>Buscar una edición por fecha <input type="date"></label><label>Edición <select><option value="">Disponible</option><option value="manana">Mañana · 09:00</option><option value="noche">Noche · 21:00</option></select></label><button type="button" data-edition-today>Última edición</button><button type="button" data-edition-archive hidden>Archivo histórico</button></div><p class="daily-edition-feedback" role="status"></p><div class="daily-edition-slot"></div>';
   const input=panel.querySelector('input');
   const select=panel.querySelector('select');
+  const archiveButton=panel.querySelector('[data-edition-archive]');
   const status=panel.querySelector('[role=status]');
   const slot=panel.querySelector('.daily-edition-slot');
-  let requested, generation=0, lastEdition, loadedAt=0;
+  let requested, generation=0, lastEdition, loadedAt=0, archive, refreshTimer, refreshTime;
   const stickyDay=dayFromURL(location.href);
   input.value=stickyDay||'';
   const turn=new URL(location.href).searchParams.get('turno');
@@ -53,13 +54,14 @@ export function initDailyEdition({root,db,esc,fetcher=fetch,interactions=montarI
   input.onchange=()=>{if(!input.value)select.value='';setEdition();};
   select.onchange=()=>{if(select.value&&!input.value)input.value=input.max;setEdition();};
   panel.querySelector('[data-edition-today]').onclick=()=>{input.value='';select.value='';setEdition();};
+  archiveButton.onclick=()=>{if(archive){input.value=archive.last;select.value='';setEdition();}};
   root.querySelector('#atlas-feed-refresh')?.addEventListener('click',()=>load(true));
-  const open=()=>{if(!root.hidden)void load();};
+  const open=()=>{if(!root.hidden)void load(!input.value&&Date.now()>=refreshTime);};
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)open();});
   new MutationObserver(open).observe(root,{attributes:true,attributeFilter:['hidden']});
   open();
 
-  async function load(force=false) {
+  async function load(force=false,automatic=false) {
     const day=input.value,query=new URLSearchParams();
     if(day){
       query.set('date',day);
@@ -70,12 +72,25 @@ export function initDailyEdition({root,db,esc,fetcher=fetch,interactions=montarI
     loadedAt=Date.now();
     requested=address;
     const run=++generation;
-    status.textContent='Cargando tiraje…';
+    clearTimeout(refreshTimer);
+    if(!automatic)status.textContent='Cargando tiraje…';
     try{
       const response=await fetcher(address,{signal:AbortSignal.timeout(12000)});
-      const edition=response.status===404?null:(response.ok?(await response.json()).edition:undefined);
+      if(!response.ok&&response.status!==404)throw Error('Tiraje no disponible');
+      const data=await response.json();
       if(run!==generation)return;
-      if(edition===undefined)throw Error('Tiraje no disponible');
+      const {edition}=data;
+      if(data.archive?.first&&data.archive?.last){
+        archive=data.archive;
+        input.min=archive.first;
+        archiveButton.hidden=false;
+      }
+      refreshTime=Date.parse(data.refreshAt);
+      if(!day&&Number.isFinite(refreshTime)){
+        refreshTimer=setTimeout(()=>{
+          if(!root.hidden&&!document.hidden)void load(true,true);
+        },Math.max(1000,refreshTime-Date.now()+1200));
+      }
       status.textContent=edition?'':day?'Esta edición aún no está disponible para la fecha seleccionada.':'Las ediciones se publican a las 09:00 y 21:00, hora de Chile.';
       if(lastEdition?.id===edition?.id)return;
       lastEdition=edition;
@@ -94,6 +109,7 @@ export function initDailyEdition({root,db,esc,fetcher=fetch,interactions=montarI
     const day=esc(dayFormat.format(new Date(edition.cutoffAt)));
     const cut=esc(clockFormat.format(new Date(edition.cutoffAt)));
     const label=slots[edition.slot]||'Edición inaugural';
+    const heading=edition.historical?'Archivo · '+label:label;
     const photoQuery=new URLSearchParams({photo:edition.date});
     if(edition.slot)photoQuery.set('slot',edition.slot);
     const story=entry=>`<span class="daily-edition-section">${esc(entry.section)}</span><h3><a href="${esc(safeURL(entry.url))}" target="_blank" rel="noopener noreferrer">${esc(entry.title)}</a></h3>${entry.deck?`<p>${esc(entry.deck)}</p>`:''}<a class="daily-edition-source" href="${esc(safeURL(entry.url))}" target="_blank" rel="noopener noreferrer">${esc(entry.source)} ↗</a>`;
@@ -102,8 +118,8 @@ export function initDailyEdition({root,db,esc,fetcher=fetch,interactions=montarI
       : edition.image?.key
         ? `<figure><img src="${endpoint}?${esc(photoQuery.toString())}" width="1200" height="800" alt="${esc(edition.image.alt)}"><figcaption><a href="${esc(safeURL(edition.image.url))}" target="_blank" rel="noopener noreferrer">Foto de ${esc(edition.image.source)} ↗</a></figcaption></figure>`
         : '';
-    slot.innerHTML=`<article class="daily-edition-card">
-      <header class="daily-edition-author"><span aria-hidden="true">A</span><div><strong>Atlas Editorial</strong><small>${esc(label)}${edition.publishedAt?' · '+esc(clockFormat.format(new Date(edition.publishedAt))):''}</small></div></header>
+    slot.innerHTML=`<article class="daily-edition-card" data-edition-id="${esc(edition.id)}">
+      <header class="daily-edition-author"><span aria-hidden="true">A</span><div><strong>Atlas Editorial</strong><small>${esc(heading)}${edition.publishedAt?' · '+esc(clockFormat.format(new Date(edition.publishedAt))):''}</small></div></header>
       <div class="daily-edition-paper">
         <time datetime="${esc(edition.cutoffAt)}">${day} · Corte ${cut}</time>
         <div class="daily-edition-masthead"><strong>ATLAS</strong><span>Tiraje diario</span></div>
@@ -112,7 +128,7 @@ export function initDailyEdition({root,db,esc,fetcher=fetch,interactions=montarI
       <button type="button" class="daily-edition-read">Leer edición →</button>
       <footer class="daily-edition-actions"><div class="daily-edition-social"></div><button type="button" class="daily-edition-share">↗ Compartir</button></footer>
       <p class="daily-edition-share-status" role="status"></p>
-      <dialog class="daily-edition-reader" aria-label="Tiraje de Atlas"><div><form method="dialog"><button aria-label="Cerrar edición">×</button></form><span class="daily-edition-section">Atlas Editorial</span><h2>${esc(label)}</h2><p>${day}</p><p>Corte a las ${cut}, hora de Chile</p>
+      <dialog class="daily-edition-reader" aria-label="Tiraje de Atlas"><div><form method="dialog"><button aria-label="Cerrar edición">×</button></form><span class="daily-edition-section">Atlas Editorial</span><h2>${esc(heading)}</h2><p>${day}</p><p>Corte a las ${cut}, hora de Chile</p>
         <ol>${edition.stories.map(entry=>`<li>${story(entry)}${entry.publishedAt?` · <time datetime="${esc(entry.publishedAt)}">${esc(timeFormat.format(new Date(entry.publishedAt)))}</time>`:entry.publishedOn?` · <time datetime="${esc(entry.publishedOn)}">${esc(entry.publishedOn)}</time>`:''}</li>`).join('')}</ol>
       </div></dialog>
     </article>`;

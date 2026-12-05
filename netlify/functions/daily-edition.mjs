@@ -1,8 +1,11 @@
 import {cutoffFor,editionHours,editionKey,localTime,validDay} from '../lib/daily-edition.mjs';
 import {devEditionHost,editionStore} from '../lib/daily-edition-store.mjs';
 import {launchEdition} from '../lib/daily-edition-launch.mjs';
+import archive from '../lib/daily-edition-archive.json' with {type:'json'};
 
 const latestSlots=['noche','manana'];
+const archiveRange={first:archive.first,last:archive.last};
+const dayMs=86400_000;
 
 export async function readEditions(request,now,store) {
   const url=new URL(request.url);
@@ -35,20 +38,35 @@ export async function readEditions(request,now,store) {
     }else{
       const limit=list?4:1;
       for(let i=0;i<7&&editions.length<limit;i++){
-        const date=new Date(Date.parse(today+'T12:00:00Z')-i*86400_000).toISOString().slice(0,10);
-        editions.push(...await dayEditions(date));
+        const date=new Date(Date.parse(today+'T12:00:00Z')-i*dayMs).toISOString().slice(0,10);
+        if(date>=launchEdition.date)editions.push(...await dayEditions(date));
       }
       editions.splice(limit);
     }
-    const cache=day&&slot&&editions.length?'public, max-age=86400':'public, max-age='+latestTTL();
-    return Response.json({edition:editions[0]??null,editions},{status:day&&!editions.length?404:200,headers:{'Cache-Control':cache}});
+    const edition=editions[0]??null;
+    const refreshAt=day?null:nextRefresh(edition);
+    const cache=day&&slot&&editions.length?'public, max-age=86400':'public, max-age='+latestTTL(refreshAt);
+    return Response.json({edition,editions,archive:archiveRange,refreshAt},{status:day&&!editions.length?404:200,headers:{'Cache-Control':cache}});
   }catch{
     return Response.json({error:'edition_unavailable'},{status:503,headers:{'Cache-Control':'no-store'}});
   }
 
-  function latestTTL() {
-    const next=Object.keys(editionHours).map(key=>+cutoffFor(today,key)-+now).find(ms=>ms>0);
-    return next?Math.min(45,Math.floor(next/1000)):45;
+  function nextRefresh(edition){
+    const tomorrow=new Date(Date.parse(today+'T12:00:00Z')+dayMs).toISOString().slice(0,10);
+    const morning=cutoffFor(today,'manana'), evening=cutoffFor(today,'noche');
+    const upcoming=[morning,evening,cutoffFor(tomorrow,'manana')].find(when=>+when>+now);
+    const due=+now>=+evening?evening:+now>=+morning?morning:null;
+    // Allow the next hourly worker run to recover once if the edition was delayed.
+    if(due&&(edition?.date!==today||edition.slot!==(due===evening?'noche':'manana'))){
+      const retry=new Date(+due+10*60000);
+      if(+retry>+now&&+retry<+upcoming)return retry.toISOString();
+    }
+    return upcoming.toISOString();
+  }
+
+  function latestTTL(refreshAt) {
+    if(!refreshAt)return 45;
+    return Math.min(45,Math.max(0,Math.floor((Date.parse(refreshAt)-+now)/1000)));
   }
 
   function blobs(){return store??=editionStore();}
@@ -64,7 +82,8 @@ export async function readEditions(request,now,store) {
   }
 
   async function get(date,key){
-    if(date<launchEdition.date||+cutoffFor(date,key)>+now)return null;
+    if(+cutoffFor(date,key)>+now)return null;
+    if(date<launchEdition.date)return key?archive.editions[date+'/'+key]??null:null;
     if(date===launchEdition.date&&key===launchEdition.slot)return launchEdition;
     const saved=await blobs().get(editionKey(date,key),{type:'json'});
     return saved&&Date.parse(saved.publishedAt)<=+now?saved:null;

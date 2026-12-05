@@ -85,7 +85,10 @@ export async function publishEdition(store, day, {now=new Date(),articles,leadIm
   const cutoff=new Date(Math.min(+now,+scheduled));
   const prior=await store.get(key,{type:'json'});
   if(prior)return {state:'existing',edition:prior};
-  if(editionKeys.has(key))return editionKeys.get(key);
+  if(editionKeys.has(key)){
+    const result=await editionKeys.get(key);
+    return result.edition?{state:'existing',edition:result.edition}:result;
+  }
   const publishing=(async()=>{
     const stories=selectStories(articles,cutoff);
     if(stories.length<3)return {state:'insufficient'};

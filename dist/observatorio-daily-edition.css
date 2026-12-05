@@ -51,7 +51,7 @@
 @media(max-width:680px){
   .daily-edition-tools { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:end; }
   .daily-edition-tools input,.daily-edition-tools select { width:100%; min-width:0; }
-  .daily-edition-tools [data-edition-today] { grid-column:1/-1; justify-self:start; }
+  .daily-edition-tools :is([data-edition-today],[data-edition-archive]) { justify-self:start; }
   .daily-edition-paper { padding:12px; }
   .daily-edition-masthead { margin-bottom:10px; }
   .daily-edition-lead h3 { font-size:clamp(23px,7vw,32px); }

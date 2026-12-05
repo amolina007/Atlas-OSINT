@@ -1,4 +1,4 @@
-import {initDailyEdition} from './observatorio-daily-edition.mjs?v=20261205-ediciones';
+import {initDailyEdition} from './observatorio-daily-edition.mjs?v=20261205-archivo';
 import {initHome} from './observatorio-home.mjs';
 import {initAIUsage} from './observatorio-ai-usage.mjs';
 import {initEditions} from './observatorio-editions.mjs';
