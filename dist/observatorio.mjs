@@ -1,3 +1,4 @@
+import {initDailyEdition} from './observatorio-daily-edition.mjs?v=20261205-tiraje';
 import {initHome} from './observatorio-home.mjs';
 import {initAIUsage} from './observatorio-ai-usage.mjs';
 import {initEditions} from './observatorio-editions.mjs';
@@ -92,5 +93,6 @@ const letters=initLetters({db:window.auraClient,esc,date,login:()=>$('account').
 const trends=initTrends({db:window.auraClient,esc,date,login:()=>$('account').click()});
 tracking=initTracking({db:window.auraClient,esc,date,view,readNews:e=>news.readEvidence(e),showMap:showNewsMap,search:q=>news.search(q),login:()=>$('account').click()});
 atlasFeed=initAtlasFeed({db:window.auraClient,esc,date,getArticles:()=>newsArticles,openNews:e=>{view('feed');news.readEvidence(e);},goHome:()=>view('feed'),goLetters:()=>view('cartas'),goPolls:()=>view('tendencias'),newsActions:{like:id=>news.likeById(id),comments:id=>news.openCommentsById(id),share:id=>news.shareById(id),search:q=>news.search(q)},followStory:id=>news.followById(id)});
+initDailyEdition({root:$('atlas-feed'),db:window.auraClient,esc});
 profile=initAtlasProfile({db:window.auraClient,esc,date,getArticles:()=>newsArticles,openNews:e=>{view('feed');news.readEvidence(e);},openAccount:()=>$('account').click(),openFeed:()=>view('atlas-feed'),searchNews:q=>news.search(q)});
 $('refresh').onclick=()=>Promise.allSettled([refresh(),news.refresh()]); view(['feed','panorama','investigacion','seguimiento','fuentes','cartas','tendencias','comunidad','perfil','atlas-feed','fuerzas','economia'].includes(location.hash.slice(1))?location.hash.slice(1):'feed'); refresh();
