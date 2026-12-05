@@ -1,48 +1,76 @@
-import {cutoffFor,editionKey,localTime,validDay} from '../lib/daily-edition.mjs';
+import {cutoffFor,editionHours,editionKey,localTime,validDay} from '../lib/daily-edition.mjs';
 import {devEditionHost,editionStore} from '../lib/daily-edition-store.mjs';
 import {launchEdition} from '../lib/daily-edition-launch.mjs';
 
-export default async function(request,context) {
-  if(!devEditionHost(request,context))return new Response('Not found',{status:404});
-  if(request.method!=='GET')return new Response('Method not allowed',{status:405,headers:{Allow:'GET'}});
+const latestSlots=['noche','manana'];
+
+export async function readEditions(request,now,store) {
   const url=new URL(request.url);
   const wanted=url.searchParams.get('date');
   const photo=url.searchParams.get('photo');
-  if(wanted!==null&&!validDay(wanted)||photo!==null&&!validDay(photo))return Response.json({error:'invalid_date'},{status:400});
-  const now=new Date();
+  const slot=url.searchParams.get('slot');
+  const list=url.searchParams.get('list')==='1';
+  const day=wanted??photo;
+  if((day!==null&&!validDay(day))||(slot!==null&&(!day||!Object.hasOwn(editionHours,slot))))return Response.json({error:'invalid_edition'},{status:400});
   const today=localTime(now).day;
-  const store=editionStore();
-  const day=wanted||photo;
   try{
-    if(day&&+cutoffFor(day)>+now)return Response.json({edition:null},{status:404,headers:{'Cache-Control':'no-store'}});
     if(photo){
-      const edition=await get(photo);
+      const edition=slot?await get(photo,slot):await legacy(photo);
       const key=edition?.image?.key;
       if(!key)return new Response('Not found',{status:404});
-      const image=await store.getWithMetadata(key,{type:'arrayBuffer'});
+      const image=await blobs().getWithMetadata(key,{type:'arrayBuffer'});
       if(!image?.data)return new Response('Not found',{status:404});
       return new Response(image.data,{headers:{'Content-Type':image.metadata.type,'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'}});
     }
-    let edition=day?await get(day):null;
-    if(!day){
-      const days=Array.from({length:7},(_,i)=>new Date(Date.parse(today+'T12:00:00Z')-i*86400_000).toISOString().slice(0,10))
-        .filter(candidate=>+cutoffFor(candidate)<=+now);
-      for(const candidate of days){edition=await get(candidate);if(edition)break;}
+    const editions=[];
+    if(day){
+      if(slot){
+        const edition=await get(day,slot);
+        if(edition)editions.push(edition);
+      }else{
+        const daily=await dayEditions(day);
+        const original=daily.find(item=>!item.slot);
+        editions.push(...(original?[original,...daily.filter(item=>item.slot)]:daily));
+      }
+    }else{
+      const limit=list?4:1;
+      for(let i=0;i<7&&editions.length<limit;i++){
+        const date=new Date(Date.parse(today+'T12:00:00Z')-i*86400_000).toISOString().slice(0,10);
+        editions.push(...await dayEditions(date));
+      }
+      editions.splice(limit);
     }
-    return Response.json({edition},{status:day&&!edition?404:200,headers:{'Cache-Control':day&&edition?'public, max-age=86400':'public, max-age='+latestTTL()}});
+    const cache=day&&slot&&editions.length?'public, max-age=86400':'public, max-age='+latestTTL();
+    return Response.json({edition:editions[0]??null,editions},{status:day&&!editions.length?404:200,headers:{'Cache-Control':cache}});
   }catch{
     return Response.json({error:'edition_unavailable'},{status:503,headers:{'Cache-Control':'no-store'}});
   }
 
   function latestTTL() {
-    const untilCutoff=+cutoffFor(today)-+now;
-    return untilCutoff>0?Math.min(45,Math.floor(untilCutoff/1000)):45;
+    const next=Object.keys(editionHours).map(key=>+cutoffFor(today,key)-+now).find(ms=>ms>0);
+    return next?Math.min(45,Math.floor(next/1000)):45;
   }
 
-  async function get(date) {
-    if(date===launchEdition.date)return launchEdition;
-    if(date<launchEdition.date)return null;
-    const saved=await store.get(editionKey(date),{type:'json'});
+  function blobs(){return store??=editionStore();}
+
+  async function dayEditions(date){
+    return (await Promise.all([...latestSlots.map(key=>get(date,key)),legacy(date)])).filter(Boolean);
+  }
+
+  async function legacy(date){
+    if(date===launchEdition.date&&+cutoffFor(date)<=+now)return launchEdition;
+    return get(date,null);
+  }
+
+  async function get(date,key){
+    if(date<launchEdition.date||+cutoffFor(date,key)>+now)return null;
+    const saved=await blobs().get(editionKey(date,key),{type:'json'});
     return saved&&Date.parse(saved.publishedAt)<=+now?saved:null;
   }
+}
+
+export default async function(request,context) {
+  if(!devEditionHost(request,context))return new Response('Not found',{status:404});
+  if(request.method!=='GET')return new Response('Method not allowed',{status:405,headers:{Allow:'GET'}});
+  return readEditions(request,new Date());
 }

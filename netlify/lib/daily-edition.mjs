@@ -26,17 +26,24 @@ export function validDay(day) {
   return Number.isFinite(+date)&&date.toISOString().slice(0,10)===day;
 }
 
-export function cutoffFor(day) {
+export const editionHours={manana:9,noche:21};
+
+export function cutoffFor(day,slot) {
   if(!validDay(day))throw new TypeError('Invalid edition day');
   const noon=Date.parse(day+'T12:00:00Z');
   const local=localTime(noon);
-  return new Date(noon+(8-local.hour)*hour);
+  return new Date(noon+((editionHours[slot]??8)-local.hour)*hour);
 }
 
-export function editionId(day) {
-  return createHash('sha256').update('atlas-editorial-dev/v1/'+day).digest('hex');
+export function stagingSlot(now) {
+  const {hour}=localTime(now);
+  return hour>=20?'noche':hour>=8?'manana':null;
 }
-export const editionKey = day => 'editions/'+day;
+
+export function editionId(day,slot) {
+  return createHash('sha256').update('atlas-editorial-dev/v1/'+day+(slot?'/'+slot:'')).digest('hex');
+}
+export const editionKey=(day,slot)=>'editions/'+day+(slot?'/'+slot:'');
 
 function https(value) {
   try {const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url:null;}
@@ -71,10 +78,10 @@ export function selectStories(articles, cutoff) {
   return selected.map(({topics,host,words,...story})=>story);
 }
 
-export async function publishEdition(store, day, {now=new Date(),articles,leadImage}) {
-  const key=editionKey(day), scheduled=cutoffFor(day);
-  // The existing hourly refresh stages the cover on the 07:00 run.
-  if(localTime(now).day!==day||+now<+scheduled-hour)throw new Error('Edition not due');
+export async function publishEdition(store, day, {now=new Date(),articles,leadImage,slot}) {
+  const key=editionKey(day,slot), scheduled=cutoffFor(day,slot);
+  // The previous hourly refresh stages each edition before it opens.
+  if(localTime(now).day!==day||+now<+scheduled-hour||(slot&&stagingSlot(now)!==slot))throw new Error('Edition not due');
   const cutoff=new Date(Math.min(+now,+scheduled));
   const prior=await store.get(key,{type:'json'});
   if(prior)return {state:'existing',edition:prior};
@@ -84,7 +91,7 @@ export async function publishEdition(store, day, {now=new Date(),articles,leadIm
     if(stories.length<3)return {state:'insufficient'};
     const image=leadImage?await leadImage(articles.find(a=>a.id===stories[0].id),day).catch(()=>null):null;
     if(image?.url)stories[0].url=image.url;
-    const edition={id:editionId(day),date:day,cutoffAt:cutoff.toISOString(),publishedAt:new Date(Math.max(+now,+scheduled)).toISOString(),stories,image:image||null};
+    const edition={id:editionId(day,slot),date:day,slot,cutoffAt:cutoff.toISOString(),publishedAt:new Date(Math.max(+now,+scheduled)).toISOString(),stories,image:image||null};
     const {modified}=await store.setJSON(key,edition,{onlyIfNew:true});
     return modified?{state:'published',edition}:{state:'existing',edition:await store.get(key,{type:'json'})};
   })();

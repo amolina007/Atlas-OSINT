@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {getStore} from '@netlify/blobs';
-import {localTime,publishEdition} from './daily-edition.mjs';
+import {localTime,publishEdition,stagingSlot} from './daily-edition.mjs';
 import {launchEdition} from './daily-edition-launch.mjs';
 import {publicText,sourceImage} from './news-images.mjs';
 
@@ -14,19 +14,19 @@ export const editionStore=()=>getStore({name:'atlas-dev-editorial-editions-v1',c
 
 
 export async function stageDailyEdition(articles,now=new Date()) {
-  const {day,hour}=localTime(now);
-  if(hour<7||day<=launchEdition.date)return;
+  const {day}=localTime(now),slot=stagingSlot(now);
+  if(!slot||day<launchEdition.date||(day===launchEdition.date&&slot==='manana'))return;
   const store=editionStore();
-  const result=await publishEdition(store,day,{now,articles,leadImage:async article=>{
+  const result=await publishEdition(store,day,{now,articles,slot,leadImage:async article=>{
     const image=await sourceImage(article);
     if(!image)return null;
     const file=await publicText(image.url,0,true,{signal:AbortSignal.timeout(6000)});
     const type=file.type.split(';')[0].toLowerCase();
     if(!/^image\/(jpeg|png|webp|gif|avif)$/.test(type))return null;
     const digest=createHash('sha256').update(file.bytes).digest('hex');
-    const key='photos/'+day+'/'+digest;
+    const key='photos/'+day+'/'+slot+'/'+digest;
     await store.set(key,file.bytes,{metadata:{type},onlyIfNew:true});
     return {key,source:image.source,url:image.articleUrl,alt:image.alt||'Fotografía de la fuente'};
   }});
-  console.info('Atlas tiraje dev',day,result.state);
+  console.info('Atlas tiraje dev',day,slot,result.state);
 }

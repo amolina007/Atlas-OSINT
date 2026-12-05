@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {JSDOM} from 'jsdom';
-import {cutoffFor,editionId,localTime,publishEdition,selectStories} from '../netlify/lib/daily-edition.mjs';
+import {cutoffFor,editionId,editionKey,localTime,publishEdition,selectStories,stagingSlot} from '../netlify/lib/daily-edition.mjs';
 import {devEditionHost} from '../netlify/lib/daily-edition-store.mjs';
-import readEdition from '../netlify/functions/daily-edition.mjs';
+import readEdition,{readEditions} from '../netlify/functions/daily-edition.mjs';
 import {launchEdition} from '../netlify/lib/daily-edition-launch.mjs';
-import {initDailyEdition} from '../dist/observatorio-daily-edition.mjs';
+import {initDailyEdition,editionLink} from '../dist/observatorio-daily-edition.mjs';
 
 const stories=[
   ['Congreso aprueba el nuevo presupuesto para la vivienda','politica'],
@@ -88,4 +88,44 @@ test('Feed, fuentes, apertura y compartir por fecha usan una identidad de coment
   assert.equal(target,editionId('2026-12-05'));
   root.querySelector('.daily-edition-share').click();
   assert.equal(root.querySelector('.daily-edition-share-status input').value,'https://dev.convergenciaaura.cl/atlas/?tiraje=2026-12-05#atlas-feed');
+});
+
+
+test('dos aperturas en Santiago, incluida la noche que cambia de fecha UTC',()=>{
+  for(const [day,am,pm] of [
+    ['2026-12-06','2026-12-06T12:00:00.000Z','2026-12-07T00:00:00.000Z'],
+    ['2027-07-12','2027-07-12T13:00:00.000Z','2027-07-13T01:00:00.000Z']
+  ]){
+    assert.equal(cutoffFor(day,'manana').toISOString(),am);
+    assert.equal(cutoffFor(day,'noche').toISOString(),pm);
+    assert.deepEqual(localTime(cutoffFor(day,'noche')),{day,hour:21,minute:0});
+    assert.equal(stagingSlot(new Date(Date.parse(am)-53*60000)),'manana');
+    assert.equal(stagingSlot(new Date(Date.parse(pm)-53*60000)),'noche');
+  }
+});
+
+test('cada turno se guarda una vez y se oculta hasta su hora en Atlas y Core',async()=>{
+  const rows=new Map(), store={
+    get:async key=>rows.get(key),
+    setJSON:async(key,edition)=>{if(rows.has(key))return {modified:false};rows.set(key,edition);return {modified:true};}
+  };
+  const day='2026-12-06';
+  const request=query=>new Request('https://dev--atlas-osint.netlify.app/.netlify/functions/daily-edition'+query);
+  const read=async(query,instant)=>readEditions(request(query),new Date(instant),store);
+  const spots=[['manana','2026-12-06T11:07:00Z'],['noche','2026-12-06T23:07:00Z']];
+  for(const [slot,when] of spots){
+    const result=await publishEdition(store,day,{now:new Date(when),slot,articles:stories});
+    assert.equal(result.state,'published');
+    assert.equal(result.edition.id,editionId(day,slot));
+    assert.equal((await read('?date='+day+'&slot='+slot,when)).status,404);
+    assert.equal((await publishEdition(store,day,{now:new Date(when),slot,articles:stories})).state,'existing');
+  }
+  assert.equal(rows.size,2);
+  assert.notEqual(rows.get(editionKey(day,'manana')).id,rows.get(editionKey(day,'noche')).id);
+  const afterMorning=await (await read('?list=1','2026-12-06T12:00:00Z')).json();
+  assert.deepEqual(afterMorning.editions.map(e=>e.slot),['manana',undefined]);
+  const afterNight=await (await read('?list=1','2026-12-07T00:00:00Z')).json();
+  assert.deepEqual(afterNight.editions.map(e=>e.slot),['noche','manana',undefined]);
+  assert.equal(editionLink('https://dev.convergenciaaura.cl/atlas/',day,'noche'),'https://dev.convergenciaaura.cl/atlas/?tiraje=2026-12-06&turno=noche#atlas-feed');
+  assert.equal((await (await read('?date=2026-12-05','2026-12-07T00:00:00Z')).json()).edition.id,launchEdition.id);
 });
