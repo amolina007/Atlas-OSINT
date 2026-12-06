@@ -1,5 +1,5 @@
 import {cutoffFor,editionHours,editionKey,localTime,validDay} from '../lib/daily-edition.mjs';
-import {devEditionHost,editionStore} from '../lib/daily-edition-store.mjs';
+import {devEditionHost,editionStore,recoverDueEdition} from '../lib/daily-edition-store.mjs';
 import {launchEdition} from '../lib/daily-edition-launch.mjs';
 import archive from '../lib/daily-edition-archive.json' with {type:'json'};
 import {historicalCover} from '../lib/daily-edition-archive-cover.mjs';
@@ -8,7 +8,7 @@ const latestSlots=['noche','manana'];
 const archiveRange={first:archive.first,last:archive.last};
 const dayMs=86400_000;
 
-export async function readEditions(request,now,store) {
+export async function readEditions(request,now,store,recover) {
   const url=new URL(request.url);
   const wanted=url.searchParams.get('date');
   const photo=url.searchParams.get('photo');
@@ -16,7 +16,8 @@ export async function readEditions(request,now,store) {
   const list=url.searchParams.get('list')==='1';
   const day=wanted??photo;
   if((day!==null&&!validDay(day))||(slot!==null&&(!day||!Object.hasOwn(editionHours,slot))))return Response.json({error:'invalid_edition'},{status:400});
-  const today=localTime(now).day;
+  const {day:today,hour}=localTime(now);
+  const dueSlot=hour>=21?'noche':hour>=9?'manana':null;
   try{
     if(photo){
       const edition=slot?await get(photo,slot):await legacy(photo);
@@ -90,12 +91,17 @@ export async function readEditions(request,now,store) {
     }
     if(date===launchEdition.date&&key===launchEdition.slot)return launchEdition;
     const saved=await blobs().get(editionKey(date,key),{type:'json'});
-    return saved&&Date.parse(saved.publishedAt)<=+now?saved:null;
+    if(saved)return Date.parse(saved.publishedAt)<=+now?saved:null;
+    if(recover&&date===today&&key&&key===dueSlot&&!photo){
+      try{return await recover(blobs(),date,key,now);}
+      catch(error){console.warn('Atlas tiraje dev aún no disponible',date,key,error.name);}
+    }
+    return null;
   }
 }
 
 export default async function(request,context) {
   if(!devEditionHost(request,context))return new Response('Not found',{status:404});
   if(request.method!=='GET')return new Response('Method not allowed',{status:405,headers:{Allow:'GET'}});
-  return readEditions(request,new Date());
+  return readEditions(request,new Date(),undefined,recoverDueEdition);
 }

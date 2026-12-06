@@ -81,7 +81,7 @@ export function selectStories(articles, cutoff) {
 export async function publishEdition(store, day, {now=new Date(),articles,leadImage,slot}) {
   const key=editionKey(day,slot), scheduled=cutoffFor(day,slot);
   // The previous hourly refresh stages each edition before it opens.
-  if(localTime(now).day!==day||+now<+scheduled-hour||(slot&&stagingSlot(now)!==slot))throw new Error('Edition not due');
+  if(localTime(now).day!==day||+now<+scheduled-hour||(slot&&!Object.hasOwn(editionHours,slot)))throw new Error('Edition not due');
   const cutoff=new Date(Math.min(+now,+scheduled));
   const prior=await store.get(key,{type:'json'});
   if(prior)return {state:'existing',edition:prior};

@@ -251,3 +251,31 @@ test('las 104 ediciones históricas tienen ilustración temática disponible',as
   assert.equal(covers.size,8);
   for(const asset of covers)await access(new URL('../dist/'+asset,import.meta.url));
 });
+
+test('recupera el corte con los titulares ya guardados en el primer acceso y mantiene una sola edición',async()=>{
+  const rows=new Map();
+  const store={
+    get:async key=>rows.get(key),
+    setJSON:async(key,value)=>{
+      if(rows.has(key))return {modified:false};
+      rows.set(key,value);return {modified:true};
+    }
+  };
+  const target='2026-12-05',cutoff='2026-12-06T00:00:00.000Z';
+  const articles=stories.map(article=>({...article,publishedAt:'2026-12-05T22:00:00Z'}));
+  const {recoverDueEdition}=await import('../netlify/lib/daily-edition-store.mjs');
+  let snapshots=0;
+  const recover=(...args)=>recoverDueEdition(...args,{readSnapshot:async()=>{snapshots++;return {updatedAt:'2026-12-05T23:07:58Z',articles};}});
+  const root='https://dev--atlas-osint.netlify.app/.netlify/functions/daily-edition';
+  const read=async(query,when)=>(await readEditions(new Request(root+query),new Date(when),store,recover)).json();
+  const exact='?date='+target+'&slot=noche';
+  assert.deepEqual((await read(exact,'2026-12-05T23:59:59Z')).editions,[]);
+  assert.equal(snapshots,0);
+  const [a,b]=await Promise.all([read(exact,cutoff),read('?list=1',cutoff)]);
+  assert.equal(a.edition.id,editionId(target,'noche'));
+  assert.equal(b.editions.filter(e=>e.id===a.edition.id).length,1);
+  assert.equal(rows.size,1);
+  const calls=snapshots;
+  await read(exact,'2026-12-06T00:02:01Z');
+  assert.equal(snapshots,calls);
+});

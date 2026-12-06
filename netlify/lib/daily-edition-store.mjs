@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {getStore} from '@netlify/blobs';
-import {localTime,publishEdition,stagingSlot} from './daily-edition.mjs';
+import {cutoffFor,localTime,publishEdition,stagingSlot} from './daily-edition.mjs';
 import {launchEdition} from './daily-edition-launch.mjs';
 import {publicText,sourceImage} from './news-images.mjs';
 
@@ -33,4 +33,19 @@ async function saveLeadImage(store,article,day,slot){
     const key='photos/'+day+'/'+slot+'/'+digest;
     await store.set(key,file.bytes,{metadata:{type},onlyIfNew:true});
     return {key,source:image.source,url:image.articleUrl,alt:image.alt||'Fotografía de la fuente'};
+}
+
+
+export async function recoverDueEdition(store,day,slot,now,{readSnapshot=preparedSnapshot}={}){
+  const snapshot=await readSnapshot();
+  const cutoff=cutoffFor(day,slot);
+  const refreshedAt=Date.parse(snapshot?.updatedAt);
+  if(!Array.isArray(snapshot?.articles)||!Number.isFinite(refreshedAt)||refreshedAt<+cutoff-4*3600_000)return null;
+  const result=await publishEdition(store,day,{now,slot,articles:snapshot.articles});
+  if(result.state==='published')console.info('Atlas tiraje dev a partir de titulares guardados',day,slot);
+  return result.edition??null;
+}
+
+function preparedSnapshot(){
+  return getStore({name:'atlas-dev-prepared-news',consistency:'strong'}).get('current',{type:'json'});
 }
