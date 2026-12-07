@@ -10,6 +10,7 @@ import readEdition,{readEditions} from '../netlify/functions/daily-edition.mjs';
 import {launchEdition} from '../netlify/lib/daily-edition-launch.mjs';
 import archive from '../netlify/lib/daily-edition-archive.json' with {type:'json'};
 import {initDailyEdition,editionLink} from '../dist/observatorio-daily-edition.mjs';
+import {readEditionStories} from '../netlify/lib/daily-edition-reading.mjs';
 
 const stories=[
   ['Congreso aprueba el nuevo presupuesto para la vivienda','politica'],
@@ -78,6 +79,7 @@ test('Feed, fuentes, apertura y compartir por fecha usan una identidad de coment
     t.after(()=>descriptor?Object.defineProperty(globalThis,name,descriptor):delete globalThis[name]);
   }
   t.after(()=>window.close());
+  window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   const root=window.document.querySelector('section');
   let requested, target, called=0;
   initDailyEdition({root,db:{},esc:s=>String(s),fetcher:async url=>{requested=url;called++;return Response.json({edition:launchEdition});},interactions:async(host,id)=>{target=id.noticia_id;host.textContent='Comentar';}});
@@ -86,11 +88,16 @@ test('Feed, fuentes, apertura y compartir por fecha usan una identidad de coment
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(requested,'/.netlify/functions/daily-edition?date=2026-12-05');
   assert.equal(root.querySelectorAll('.daily-edition-card').length,1);
-  assert.equal(root.querySelectorAll('dialog li a.daily-edition-source').length,4);
+  assert.equal(root.querySelectorAll('.daily-edition-preview a').length,0);
   assert.match(root.querySelector('img').src,/tiraje-moneda/);
   assert.equal(target,editionId('2026-12-05'));
-  root.querySelector('.daily-edition-share').click();
-  assert.equal(root.querySelector('.daily-edition-share-status input').value,'https://dev.convergenciaaura.cl/atlas/?tiraje=2026-12-05&turno=manana#atlas-feed');
+  root.querySelector('.daily-edition-read').click();
+  const dialog=window.document.querySelector('dialog[open]');
+  assert.equal(dialog.querySelectorAll('li a.atlas-edition-reader-source').length,4);
+  assert.equal(dialog.querySelectorAll('li .atlas-edition-reader-details p').length,4);
+  assert.match(dialog.querySelector('li .atlas-edition-reader-icon img').src,/tiraje-fuente-t13/);
+  dialog.querySelector('.atlas-edition-reader-share').click();
+  assert.equal(dialog.querySelector('input').value,'https://dev.convergenciaaura.cl/atlas/?tiraje=2026-12-05&turno=manana#atlas-feed');
 });
 
 
@@ -215,6 +222,36 @@ test('el listado completo devuelve el archivo y todas las ediciones publicadas, 
   assert.equal(edition.id,editionId('2026-12-10','manana'));
   assert.equal(editions.at(-1).id,editionId('2026-10-14','manana'));
   assert.ok(editions.every(entry=>entry.illustration?.editorial&&entry.stories.length));
+});
+
+test('el detalle por edición reutiliza síntesis y coteja el titular antes de mostrar extractos',async()=>{
+  const entry=archive.editions['2026-10-14/manana'];
+  const [cached,match,wrong,blocked]=entry.stories;
+  const accessed=[];
+  const details=await readEditionStories(entry,{
+    store:{get:async key=>key.endsWith(cached.id)?{
+      status:'ready',generatedAt:'2026-10-14',what:[{source:1,text:'La síntesis guardada.'}],context:[{source:1,text:'El contexto guardado.'}],
+      sources:[{id:1,name:cached.source,url:cached.url}]
+    }:null},
+    read:async url=>{
+      accessed.push(url);
+      if(url===blocked.url)throw Error('Bloqueado');
+      const title=(url===match.url?match.title:'Otro hecho').replaceAll('&','&amp;').replaceAll('"','&quot;');
+      return {url,text:`<meta property="og:title" content="${title}"><meta property="og:description" content="Una descripción pública con más antecedentes que identifican la publicación y complementan los elementos informativos que el titular apenas presenta a los lectores del medio en esta jornada por la mañana.">`};
+    }
+  });
+  assert.equal(details[0].label,'Síntesis de Atlas');
+  assert.equal(details[0].paragraphs.length,2);
+  assert.equal(details[1].label,'Extracto del medio');
+  assert.equal(details[1].paragraphs[0].split(' ').length,25);
+  assert.deepEqual(details[2].paragraphs,[]);
+  assert.equal(details[3].source.url,blocked.url);
+  assert.ok(!accessed.includes(cached.url));
+  const url='https://dev--atlas-osint.netlify.app/.netlify/functions/daily-edition?reading=1&date=2026-10-14&slot=manana';
+  const response=await readEditions(new Request(url),new Date('2026-12-07T12:00:00Z'),undefined,undefined,async edition=>{
+    assert.equal(edition.id,entry.id);return details;
+  });
+  assert.deepEqual(await response.json(),{details});
 });
 
 test('el trabajador de dev prepara la edición nocturna en una ejecución y tolera duplicados',async()=>{

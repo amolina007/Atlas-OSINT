@@ -1,4 +1,4 @@
-import {initDailyEdition} from './observatorio-daily-edition.mjs?v=20261206-archivo-indice';
+import {initDailyEdition} from './observatorio-daily-edition.mjs?v=20261207-tiraje-ampliado';
 import {initHome} from './observatorio-home.mjs';
 import {initAIUsage} from './observatorio-ai-usage.mjs';
 import {initEditions} from './observatorio-editions.mjs';

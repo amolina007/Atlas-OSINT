@@ -1,18 +1,14 @@
 import {montarInteracciones} from './feed-interacciones-ui.mjs';
+import {openEditionReader} from './atlas-edition-reader.mjs?v=1';
 
 const endpoint='/.netlify/functions/daily-edition';
 const dayFormat=new Intl.DateTimeFormat('es-CL',{dateStyle:'full',timeZone:'America/Santiago'});
 const clockFormat=new Intl.DateTimeFormat('es-CL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'America/Santiago'});
-const timeFormat=new Intl.DateTimeFormat('es-CL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'America/Santiago'});
 const monthFormat=new Intl.DateTimeFormat('es-CL',{month:'long',year:'numeric',timeZone:'America/Santiago'});
 const archivePageSize=12;
 const defaultArt='tiraje-moneda.webp';
 const defaultAlt='Ilustración de la fachada del Palacio de La Moneda';
 const artSource=cover=>/^tiraje-archivo-[a-z]+\.webp$/.test(cover?.asset||'')?cover.asset:defaultArt;
-const safeURL=value=>{
-  try{const url=new URL(value);if(url.protocol==='https:'&&!url.username&&!url.password)return url.href;}catch{}
-  return '#';
-};
 const slots={manana:'Edición de la mañana',noche:'Edición de la noche'};
 
 export function editionLink(href,day,slot) {
@@ -197,44 +193,27 @@ export function initDailyEdition({root,db,esc,fetcher=fetch,interactions=montarI
     const heading=edition.historical?'Archivo · '+label:label;
     const photoQuery=new URLSearchParams({photo:edition.date});
     if(edition.slot)photoQuery.set('slot',edition.slot);
-    const story=entry=>`<span class="daily-edition-section">${esc(entry.section)}</span><h3><a href="${esc(safeURL(entry.url))}" target="_blank" rel="noopener noreferrer">${esc(entry.title)}</a></h3>${entry.deck?`<p>${esc(entry.deck)}</p>`:''}<a class="daily-edition-source" href="${esc(safeURL(entry.url))}" target="_blank" rel="noopener noreferrer">${esc(entry.source)} ↗</a>`;
-    const cover=edition.illustration??edition.image;
-    const image=cover?.editorial
-      ? `<figure><img width="1200" height="800" src="${esc(artSource(cover))}" alt="${esc(cover.alt||defaultAlt)}"><figcaption>Ilustración editorial</figcaption></figure>`
-      : edition.image?.key
-        ? `<figure><img src="${endpoint}?${esc(photoQuery.toString())}" width="1200" height="800" alt="${esc(edition.image.alt)}"><figcaption><a href="${esc(safeURL(edition.image.url))}" target="_blank" rel="noopener noreferrer">Foto de ${esc(edition.image.source)} ↗</a></figcaption></figure>`
-        : '';
+    const story=entry=>`<span class="daily-edition-section">${esc(entry.section)}</span><h3>${esc(entry.title)}</h3>${entry.deck?`<p>${esc(entry.deck)}</p>`:''}<small class="daily-edition-source">${esc(entry.source)}</small>`;
+    const art=edition.illustration??edition.image;
+    const cover=art?.editorial
+      ?{src:artSource(art),alt:art.alt||defaultAlt,caption:'Ilustración editorial'}
+      :edition.image?.key?{src:endpoint+'?'+photoQuery,alt:edition.image.alt,caption:'Foto de '+edition.image.source}:null;
+    const image=cover?`<figure><img width="1200" height="800" src="${esc(cover.src)}" alt="${esc(cover.alt)}"><figcaption>${esc(cover.caption)}</figcaption></figure>`:'';
     slot.innerHTML=`<article class="daily-edition-card" data-edition-id="${esc(edition.id)}">
       <header class="daily-edition-author"><span aria-hidden="true">A</span><div><strong>Atlas Editorial</strong><small>${esc(heading)}${edition.publishedAt?' · '+esc(clockFormat.format(new Date(edition.publishedAt))):''}</small></div></header>
-      <div class="daily-edition-paper">
+      <div class="daily-edition-preview"><div class="daily-edition-paper">
         <time datetime="${esc(edition.cutoffAt)}">${day} · Corte ${cut}</time>
         <div class="daily-edition-masthead"><strong>ATLAS</strong><span>Tiraje diario</span></div>
         <div class="daily-edition-grid"><section class="daily-edition-lead">${story(lead)}${image}</section><div class="daily-edition-other">${other.map(entry=>`<section>${story(entry)}</section>`).join('')}</div></div>
       </div>
-      <button type="button" class="daily-edition-read">Leer edición →</button>
-      <footer class="daily-edition-actions"><div class="daily-edition-social"></div><button type="button" class="daily-edition-share">↗ Compartir</button></footer>
-      <p class="daily-edition-share-status" role="status"></p>
-      <dialog class="daily-edition-reader" aria-label="Tiraje de Atlas"><div><form method="dialog"><button aria-label="Cerrar edición">×</button></form><span class="daily-edition-section">Atlas Editorial</span><h2>${esc(heading)}</h2><p>${day}</p><p>Corte a las ${cut}, hora de Chile</p>${image}
-        <ol>${edition.stories.map(entry=>`<li>${story(entry)}${entry.publishedAt?` · <time datetime="${esc(entry.publishedAt)}">${esc(timeFormat.format(new Date(entry.publishedAt)))}</time>`:entry.publishedOn?` · <time datetime="${esc(entry.publishedOn)}">${esc(entry.publishedOn)}</time>`:''}</li>`).join('')}</ol>
-      </div></dialog>
+      <button type="button" class="daily-edition-read" aria-haspopup="dialog">Leer edición</button></div>
+      <footer class="daily-edition-actions"><div class="daily-edition-social"></div></footer>
     </article>`;
     const card=slot.firstElementChild;
     card.querySelector('img')?.addEventListener('error',event=>event.target.closest('figure').remove());
-    card.querySelector('.daily-edition-read').onclick=()=>card.querySelector('dialog').showModal();
-    card.querySelector('.daily-edition-share').onclick=async()=>{
-      const shareStatus=card.querySelector('.daily-edition-share-status');
-      const url=editionLink(location.href,edition.date,edition.slot);
-      try{
-        if(!navigator.clipboard?.writeText)throw Error();
-        await navigator.clipboard.writeText(url);
-        shareStatus.textContent='Enlace de la edición copiado.';
-      }catch{
-        const field=document.createElement('input');
-        field.type='url';field.readOnly=true;field.value=url;field.setAttribute('aria-label','Enlace de la edición para copiar');
-        shareStatus.replaceChildren(document.createTextNode('Copia el enlace de la edición '),field);
-        field.focus();field.select();
-      }
-    };
+    const trigger=card.querySelector('.daily-edition-read');
+    trigger.onclick=()=>openEditionReader({document,trigger,edition:{...edition,heading,cover},
+      shareURL:editionLink(location.href,edition.date,edition.slot)});
     const social=card.querySelector('.daily-edition-social');
     if(db)void interactions(social,{sitio:'atlas',publicacion_id:edition.id,noticia_id:edition.id},db).catch(()=>{
       social.textContent='No se pudieron cargar los comentarios.';

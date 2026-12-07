@@ -21,14 +21,16 @@ const archiveIndex=historicalEditions
     title:edition.stories[0].title,illustration:illustrationFor(edition)
   }));
 
-export async function readEditions(request,now,store,recover) {
+export async function readEditions(request,now,store,recover,readStories) {
   const url=new URL(request.url);
   const wanted=url.searchParams.get('date');
   const photo=url.searchParams.get('photo');
   const slot=url.searchParams.get('slot');
   const list=url.searchParams.get('list');
   const day=wanted??photo;
+  const reading=url.searchParams.get('reading')==='1';
   if((day!==null&&!validDay(day))||(slot!==null&&(!day||!Object.hasOwn(editionHours,slot))))return Response.json({error:'invalid_edition'},{status:400});
+  if(reading&&!wanted)return Response.json({error:'invalid_edition'},{status:400});
   if(!day&&url.searchParams.get('archive')==='1'){
     return Response.json({archive:archiveRange,editions:archiveIndex.filter(edition=>Date.parse(edition.cutoffAt)<=+now)},
       {headers:{'Cache-Control':'public, max-age=300'}});
@@ -66,6 +68,11 @@ export async function readEditions(request,now,store,recover) {
     }
     const illustrated=editions.map(edition=>({...edition,illustration:illustrationFor(edition)}));
     const edition=illustrated[0]??null;
+    if(reading){
+      if(!edition)return Response.json({details:[]},{status:404});
+      const load=readStories??(await import('../lib/daily-edition-reading.mjs')).readEditionStories;
+      return Response.json({details:await load(edition)},{headers:{'Cache-Control':'public, max-age=600'}});
+    }
     const refreshAt=day?null:nextRefresh(edition);
     const cache=day&&slot&&editions.length?'public, max-age=86400':'public, max-age='+latestTTL(refreshAt);
     return Response.json({edition,editions:illustrated,archive:archiveRange,refreshAt},{status:day&&!editions.length?404:200,headers:{'Cache-Control':cache}});

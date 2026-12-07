@@ -65,7 +65,7 @@ export function selectStories(articles, cutoff) {
     if(!/^[a-f0-9]{64}$/.test(article.id||''))return [];
     if(/^(en vivo\s*[:–-]|video\s*[:–-])/.test(normalize(title))||title.endsWith('…'))return [];
     return [{id:article.id,title,source:article.source.trim().slice(0,100),url:endpoint.href,publishedAt:new Date(date).toISOString(),
-      topics:Array.isArray(article.topics)?article.topics:[],host:publisher.hostname.replace(/^www\./,''),words:titleWords(title)}];
+      sourceUrl:publisher.href,topics:Array.isArray(article.topics)?article.topics:[],host:publisher.hostname.replace(/^www\./,''),words:titleWords(title)}];
   }).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)||a.id.localeCompare(b.id));
   const selected=[];
   for (const section of sectionOrder) {
