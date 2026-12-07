@@ -151,7 +151,7 @@ test('primera edición con corte a las 09:00, URL retrocompatible y una sola tar
 });
 
 
-test('el archivo histórico tiene fuentes y corte válido, y queda fuera del Feed vigente',async()=>{
+test('el archivo histórico tiene fuentes y corte válido, y queda fuera del listado de ediciones recientes',async()=>{
   assert.equal(archive.first,'2026-10-14');
   assert.equal(archive.last,'2026-12-04');
   assert.equal(Object.keys(archive.editions).length,104);
@@ -189,6 +189,32 @@ test('el archivo histórico tiene fuentes y corte válido, y queda fuera del Fee
   assert.equal(indexed.editions.at(-1).date,archive.first);
   assert.ok(indexed.editions.every(edition=>edition.illustration?.asset&&edition.title));
   assert.equal(all.edition.illustration.asset,'tiraje-moneda.webp');
+});
+
+test('el listado completo devuelve el archivo y todas las ediciones publicadas, aunque estén fuera de la semana reciente',async()=>{
+  const endpoint='https://dev--atlas-osint.netlify.app/.netlify/functions/daily-edition?list=all';
+  const now=new Date('2026-12-20T20:00:00Z');
+  const stored=new Map();
+  for(const [date,slot] of [['2026-12-05','noche'],['2026-12-10','manana'],['2026-12-20','noche']]){
+    const cutoffAt=cutoffFor(date,slot).toISOString();
+    stored.set(editionKey(date,slot),{...launchEdition,inaugural:false,id:editionId(date,slot),date,slot,cutoffAt,publishedAt:cutoffAt});
+  }
+  const store={
+    list:async options=>{
+      assert.deepEqual(options,{prefix:'editions/'});
+      return {blobs:[...stored.keys(),editionKey('2026-12-05','noche'),'editions/no-es-una-fecha'].map(key=>({key}))};
+    },
+    get:async key=>stored.get(key)
+  };
+  const result=await readEditions(new Request(endpoint),now,store);
+  assert.equal(result.status,200);
+  const {edition,editions}=await result.json();
+  assert.equal(editions.length,107);
+  assert.equal(new Set(editions.map(entry=>entry.id)).size,107);
+  assert.equal(editions.filter(entry=>entry.historical).length,104);
+  assert.equal(edition.id,editionId('2026-12-10','manana'));
+  assert.equal(editions.at(-1).id,editionId('2026-10-14','manana'));
+  assert.ok(editions.every(entry=>entry.illustration?.editorial&&entry.stories.length));
 });
 
 test('el trabajador de dev prepara la edición nocturna en una ejecución y tolera duplicados',async()=>{

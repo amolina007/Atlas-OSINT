@@ -14,8 +14,8 @@ function illustrationFor(edition) {
   return historicalCover(lead);
 }
 
-const archiveIndex=Object.values(archive.editions)
-  .sort((a,b)=>b.cutoffAt.localeCompare(a.cutoffAt))
+const historicalEditions=Object.values(archive.editions).sort((a,b)=>b.cutoffAt.localeCompare(a.cutoffAt));
+const archiveIndex=historicalEditions
   .map(edition=>({
     id:edition.id,date:edition.date,slot:edition.slot,cutoffAt:edition.cutoffAt,
     title:edition.stories[0].title,illustration:illustrationFor(edition)
@@ -26,7 +26,7 @@ export async function readEditions(request,now,store,recover) {
   const wanted=url.searchParams.get('date');
   const photo=url.searchParams.get('photo');
   const slot=url.searchParams.get('slot');
-  const list=url.searchParams.get('list')==='1';
+  const list=url.searchParams.get('list');
   const day=wanted??photo;
   if((day!==null&&!validDay(day))||(slot!==null&&(!day||!Object.hasOwn(editionHours,slot))))return Response.json({error:'invalid_edition'},{status:400});
   if(!day&&url.searchParams.get('archive')==='1'){
@@ -54,8 +54,10 @@ export async function readEditions(request,now,store,recover) {
         const original=daily.find(item=>item.inaugural||!item.slot);
         editions.push(...(original?[original,...daily.filter(item=>item.id!==original.id)]:daily));
       }
+    }else if(list==='all'){
+      editions.push(...await allPublished());
     }else{
-      const limit=list?4:1;
+      const limit=list==='1'?4:1;
       for(let i=0;i<7&&editions.length<limit;i++){
         const date=new Date(Date.parse(today+'T12:00:00Z')-i*dayMs).toISOString().slice(0,10);
         if(date>=launchEdition.date)editions.push(...await dayEditions(date));
@@ -90,6 +92,25 @@ export async function readEditions(request,now,store,recover) {
   }
 
   function blobs(){return store??=editionStore();}
+
+  async function allPublished(){
+    const published=historicalEditions.filter(entry=>Date.parse(entry.cutoffAt)<=+now);
+    if(today<launchEdition.date)return published;
+    const {blobs:entries}=await blobs().list({prefix:'editions/'});
+    const keys=new Set(entries.map(entry=>entry.key));
+    keys.add(editionKey(launchEdition.date,launchEdition.slot));
+    if(dueSlot)keys.add(editionKey(today,dueSlot));
+    const savedKeys=[...keys].flatMap(key=>{
+      const match=/^editions\/(20\d{2}-\d{2}-\d{2})(?:\/(manana|noche))?$/.exec(key);
+      if(!match||match[1]<launchEdition.date||!validDay(match[1]))return [];
+      return [[match[1],match[2]??null]];
+    });
+    for(let offset=0;offset<savedKeys.length;offset+=8){
+      const batch=await Promise.all(savedKeys.slice(offset,offset+8).map(([date,slot])=>get(date,slot)));
+      published.push(...batch.filter(Boolean));
+    }
+    return published.sort((a,b)=>Date.parse(b.cutoffAt)-Date.parse(a.cutoffAt));
+  }
 
   async function dayEditions(date){
     const keys=date===launchEdition.date?latestSlots:[...latestSlots,null];
