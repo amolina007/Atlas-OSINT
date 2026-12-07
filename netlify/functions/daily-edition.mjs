@@ -8,6 +8,19 @@ const latestSlots=['noche','manana'];
 const archiveRange={first:archive.first,last:archive.last};
 const dayMs=86400_000;
 
+function illustrationFor(edition) {
+  const lead=edition.stories[0];
+  if(edition.inaugural||!lead)return historicalCover({section:'',title:''});
+  return historicalCover(lead);
+}
+
+const archiveIndex=Object.values(archive.editions)
+  .sort((a,b)=>b.cutoffAt.localeCompare(a.cutoffAt))
+  .map(edition=>({
+    id:edition.id,date:edition.date,slot:edition.slot,cutoffAt:edition.cutoffAt,
+    title:edition.stories[0].title,illustration:illustrationFor(edition)
+  }));
+
 export async function readEditions(request,now,store,recover) {
   const url=new URL(request.url);
   const wanted=url.searchParams.get('date');
@@ -16,6 +29,10 @@ export async function readEditions(request,now,store,recover) {
   const list=url.searchParams.get('list')==='1';
   const day=wanted??photo;
   if((day!==null&&!validDay(day))||(slot!==null&&(!day||!Object.hasOwn(editionHours,slot))))return Response.json({error:'invalid_edition'},{status:400});
+  if(!day&&url.searchParams.get('archive')==='1'){
+    return Response.json({archive:archiveRange,editions:archiveIndex.filter(edition=>Date.parse(edition.cutoffAt)<=+now)},
+      {headers:{'Cache-Control':'public, max-age=300'}});
+  }
   const {day:today,hour}=localTime(now);
   const dueSlot=hour>=21?'noche':hour>=9?'manana':null;
   try{
@@ -45,10 +62,11 @@ export async function readEditions(request,now,store,recover) {
       }
       editions.splice(limit);
     }
-    const edition=editions[0]??null;
+    const illustrated=editions.map(edition=>({...edition,illustration:illustrationFor(edition)}));
+    const edition=illustrated[0]??null;
     const refreshAt=day?null:nextRefresh(edition);
     const cache=day&&slot&&editions.length?'public, max-age=86400':'public, max-age='+latestTTL(refreshAt);
-    return Response.json({edition,editions,archive:archiveRange,refreshAt},{status:day&&!editions.length?404:200,headers:{'Cache-Control':cache}});
+    return Response.json({edition,editions:illustrated,archive:archiveRange,refreshAt},{status:day&&!editions.length?404:200,headers:{'Cache-Control':cache}});
   }catch{
     return Response.json({error:'edition_unavailable'},{status:503,headers:{'Cache-Control':'no-store'}});
   }

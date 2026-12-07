@@ -178,7 +178,17 @@ test('el archivo histórico tiene fuentes y corte válido, y queda fuera del Fee
   assert.deepEqual(all.archive,{first:archive.first,last:archive.last});
   const old=await (await readEditions(new Request(endpoint+'?date=2026-10-14&slot=noche'),now,store)).json();
   const expected=archive.editions['2026-10-14/noche'];
-  assert.deepEqual(old.edition,{...expected,image:historicalCover(expected.stories[0])});
+  const cover=historicalCover(expected.stories[0]);
+  assert.deepEqual(old.edition,{...expected,image:cover,illustration:cover});
+  const indexed=await (await readEditions(new Request(endpoint+'?archive=1'),now,{
+    get:()=>assert.fail('El archivo histórico no consulta Blobs')
+  })).json();
+  assert.equal(indexed.editions.length,104);
+  assert.equal(new Set(indexed.editions.map(edition=>edition.id)).size,104);
+  assert.equal(indexed.editions[0].date,archive.last);
+  assert.equal(indexed.editions.at(-1).date,archive.first);
+  assert.ok(indexed.editions.every(edition=>edition.illustration?.asset&&edition.title));
+  assert.equal(all.edition.illustration.asset,'tiraje-moneda.webp');
 });
 
 test('el trabajador de dev prepara la edición nocturna en una ejecución y tolera duplicados',async()=>{
@@ -250,6 +260,37 @@ test('las 104 ediciones históricas tienen ilustración temática disponible',as
   }
   assert.equal(covers.size,8);
   for(const asset of covers)await access(new URL('../dist/'+asset,import.meta.url));
+});
+
+test('el índice filtra por mes, amplía el listado y abre la edición con fecha y turno',async t=>{
+  const {window}=new JSDOM('<section id="atlas-feed"><div class="atlas-feed-heading"></div></section>',{
+    url:'https://dev.convergenciaaura.cl/atlas/?archivo=1#atlas-feed'
+  });
+  for(const name of ['document','location','history','MutationObserver']){
+    const descriptor=Object.getOwnPropertyDescriptor(globalThis,name);
+    Object.defineProperty(globalThis,name,{configurable:true,value:window[name]});
+    t.after(()=>descriptor?Object.defineProperty(globalThis,name,descriptor):delete globalThis[name]);
+  }
+  t.after(()=>window.close());
+  const root=window.document.querySelector('section');
+  const queries=[];
+  initDailyEdition({root,esc:String,fetcher:query=>{
+    queries.push(query);
+    return readEditions(new Request(new URL(query,location.href)),new Date('2026-12-05T19:00:00Z'),{get:async()=>null});
+  }});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(queries,['/.netlify/functions/daily-edition?archive=1']);
+  const grid=root.querySelector('.daily-edition-archive-grid');
+  assert.equal(grid.children.length,12);
+  assert.match(grid.querySelector('a').href,/\?tiraje=2026-12-04&turno=noche#atlas-feed$/);
+  assert.match(grid.querySelector('img').src,/\/tiraje-[a-z-]+\.webp$/);
+  root.querySelector('[data-archive-more]').click();
+  assert.equal(grid.children.length,24);
+  const month=root.querySelector('[data-archive-month]');
+  month.value='2026-12';
+  month.dispatchEvent(new window.Event('change'));
+  assert.equal(grid.children.length,8);
+  assert.equal(root.querySelector('[data-archive-more]').hidden,true);
 });
 
 test('recupera el corte con los titulares ya guardados en el primer acceso y mantiene una sola edición',async()=>{

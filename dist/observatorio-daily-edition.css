@@ -26,9 +26,9 @@
 .daily-edition-other section:first-child { padding-top:0 }
 .daily-edition-other section:last-child { border-bottom:0 }
 .daily-edition-source, .daily-edition-reader time { font-size:12px; color:#466659 }
-.daily-edition-lead figure { margin:12px 0 0 }
-.daily-edition-lead img { width:100%; height:auto; max-height:330px; aspect-ratio:3/2; object-fit:cover; display:block; border-radius:4px }
-.daily-edition-lead figcaption { font-size:11px; font-style:italic; margin-top:4px }
+.daily-edition-panel figure { margin:12px 0 0 }
+.daily-edition-panel figure img { width:100%; height:auto; max-height:330px; aspect-ratio:3/2; object-fit:cover; display:block; border-radius:4px }
+.daily-edition-panel figcaption { font-size:11px; font-style:italic; margin-top:4px }
 .daily-edition-panel .daily-edition-read { display:block; width:100%; margin:12px 0; background:var(--ink); color:#fff; font-weight:700 }
 .daily-edition-actions { display:flex; gap:8px; align-items:start; justify-content:space-between; flex-wrap:wrap }
 .daily-edition-social { flex:1 1 230px; min-width:0 }
@@ -41,6 +41,20 @@
 .daily-edition-reader ol { padding-left:24px }
 .daily-edition-reader li { padding:12px 0; border-bottom:1px solid var(--rule) }
 .daily-edition-reader li p { margin:3px 0 }
+.daily-edition-archive { padding:clamp(12px,3vw,24px); border:1px solid #e5ddce; background:var(--paper); border-radius:12px }
+.daily-edition-archive-heading { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:12px; padding-bottom:12px; border-bottom:1px solid var(--rule) }
+.daily-edition-archive-heading h2 { margin:0; font:bold clamp(23px,3.5vw,36px)/1.12 Georgia,serif }
+.daily-edition-archive-heading p { margin:5px 0 0; color:#4c6557; font-size:13px }
+.daily-edition-archive-heading label { display:grid; gap:4px; font-size:12px }
+.daily-edition-archive-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,182px),1fr)); gap:12px; margin:14px 0; padding:0; list-style:none }
+.daily-edition-archive-grid a { display:block; height:100%; text-decoration:none; color:inherit; background:#fff; border:1px solid #e5ddce; border-radius:7px; overflow:hidden }
+.daily-edition-archive-grid img { display:block; width:100%; height:auto; aspect-ratio:3/2; object-fit:cover }
+.daily-edition-archive-grid a div { display:grid; justify-items:start; gap:4px; padding:10px }
+.daily-edition-archive-grid time { color:#4c6557; font-size:12px }
+.daily-edition-archive-grid span { color:var(--rust); font-size:11px; font-weight:700 }
+.daily-edition-archive-grid strong { font:bold 17px/1.22 Georgia,serif }
+.daily-edition-archive-grid a:hover strong { text-decoration:underline }
+.daily-edition-panel [data-archive-more] { width:100%; font-weight:700 }
 @media(max-width:680px){
   .daily-edition-grid { grid-template-columns:1fr; gap:12px }
   .daily-edition-other { border-left:0; border-top:1px solid var(--rule); padding:9px 0 0 }
@@ -55,8 +69,14 @@
   .daily-edition-paper { padding:12px; }
   .daily-edition-masthead { margin-bottom:10px; }
   .daily-edition-lead h3 { font-size:clamp(23px,7vw,32px); }
-  .daily-edition-lead img { max-height:175px; }
+  .daily-edition-panel figure img { max-height:175px; }
   .daily-edition-other section { padding:8px 0; }
   .daily-edition-other h3 { font-size:18px; }
   .daily-edition-reader { max-height:calc(90dvh - env(safe-area-inset-bottom)); }
+}
+@media(max-width:480px){
+  .daily-edition-archive-grid { grid-template-columns:1fr; gap:8px }
+  .daily-edition-archive-grid a { display:grid; grid-template-columns:98px minmax(0,1fr) }
+  .daily-edition-archive-grid img { height:100%; min-height:96px; object-fit:cover }
+  .daily-edition-archive-grid strong { font-size:16px }
 }
