@@ -11,9 +11,9 @@ export default function(request,context){
   const notes=apaNotes.filter(entry=>Date.parse(entry.publishedAt)<=Date.now());
   const note=notes.find(entry=>entry.slug===slug);
   if(slug!==null&&!note)return new Response('Comunicado no encontrado',{status:404});
-  const assignments=note?.assignments?`<h2>Titulares de la simulación</h2><dl>${note.assignments.map(([cartera,nombre])=>`<dt>${esc(cartera)}</dt><dd>${esc(nombre)}</dd>`).join('')}</dl>`:'';
+  const assignments=note?.assignments?`<h2>Titulares de las carteras</h2><dl>${note.assignments.map(([cartera,nombre])=>`<dt>${esc(cartera)}</dt><dd>${esc(nombre)}</dd>`).join('')}</dl>`:'';
   const content=note
-    ?`<article><time datetime="${esc(note.publishedAt)}">${esc(format.format(new Date(note.publishedAt)))}</time><h1>${esc(note.title)}</h1>${note.simulation==='cabinet'?'<p><strong>Gabinete de simulación</strong></p>':''}<p>${esc(note.what)}</p><p>${esc(note.context)}</p>${assignments}<p><a href="${esc(note.reference)}">${esc(note.document)} ↗</a></p></article>`
+    ?`<article><time datetime="${esc(note.publishedAt)}">${esc(format.format(new Date(note.publishedAt)))}</time><h1>${esc(note.title)}</h1><p>${esc(note.what)}</p><p>${esc(note.context)}</p>${assignments}<p><a href="${esc(note.reference)}">${esc(note.document)} ↗</a></p></article>`
     :`<h1>Agencia de Prensa de Aura</h1><ul>${notes.map(entry=>`<li><a href="${esc(apaURL+'?nota='+entry.slug)}">${esc(entry.title)}</a></li>`).join('')}</ul>`;
   const html=`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>${esc(note?.title||apaPublisher.name)} · APA</title>
