@@ -10,7 +10,7 @@ const archiveRange={first:archive.first,last:archive.last};
 const dayMs=86400_000;
 
 function illustrationFor(edition) {
-  return historicalCover(edition.stories[0],{onlyCurated:!!edition.image?.key});
+  return historicalCover(edition);
 }
 
 const historicalEditions=Object.values(archive.editions).sort((a,b)=>b.cutoffAt.localeCompare(a.cutoffAt));
@@ -72,7 +72,8 @@ export async function readEditions(request,now,store,recover,readStories) {
         const article=apaById.get(story.id);
         return article?{...story,source:article.source,url:article.url,sourceUrl:article.sourceUrl,deck:article.reading.what[0].text}:story;
       });
-      return {...edition,stories,illustration:illustrationFor(edition)};
+      const illustration=illustrationFor(edition);
+      return {...edition,stories,illustration,...(edition.image?.editorial&&{image:illustration})};
     });
     const edition=illustrated[0]??null;
     if(reading){
@@ -140,7 +141,7 @@ export async function readEditions(request,now,store,recover,readStories) {
     if(+cutoffFor(date,key)>+now)return null;
     if(date<launchEdition.date){
       const entry=archive.editions[date+'/'+key];
-      return entry?{...entry,image:historicalCover(entry.stories[0])}:null;
+      return entry?{...entry,image:historicalCover(entry)}:null;
     }
     if(date===launchEdition.date&&key===launchEdition.slot)return launchEdition;
     const saved=await blobs().get(editionKey(date,key),{type:'json'});

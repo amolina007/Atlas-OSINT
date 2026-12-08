@@ -8,7 +8,7 @@ const monthFormat=new Intl.DateTimeFormat('es-CL',{month:'long',year:'numeric',t
 const archivePageSize=12;
 const defaultArt='tiraje-moneda.webp';
 const defaultAlt='Ilustración de la fachada del Palacio de La Moneda';
-const artSource=cover=>/^tiraje-archivo-[a-z]+\.webp$/.test(cover?.asset||'')?cover.asset:defaultArt;
+const artSource=cover=>/^tiraje-archivo-[a-z0-9-]+\.webp$/.test(cover?.asset||'')?cover.asset:defaultArt;
 const slots={manana:'Edición de la mañana',noche:'Edición de la noche'};
 
 export function editionLink(href,day,slot) {

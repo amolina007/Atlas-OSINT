@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {JSDOM} from 'jsdom';
-import {access} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {historicalCover} from '../netlify/lib/daily-edition-archive-cover.mjs';
 import {cutoffFor,editionId,editionKey,localTime,publishEdition,selectStories,stagingSlot} from '../netlify/lib/daily-edition.mjs';
 import {devEditionHost,stageDailyEdition} from '../netlify/lib/daily-edition-store.mjs';
 import readEdition,{readEditions} from '../netlify/functions/daily-edition.mjs';
 import {launchEdition} from '../netlify/lib/daily-edition-launch.mjs';
 import archive from '../netlify/lib/daily-edition-archive.json' with {type:'json'};
+import coverCatalog from '../netlify/lib/daily-edition-cover-catalog.json' with {type:'json'};
 import {initDailyEdition,editionLink} from '../dist/observatorio-daily-edition.mjs';
 import {readEditionStories} from '../netlify/lib/daily-edition-reading.mjs';
 
@@ -185,7 +186,7 @@ test('el archivo histórico tiene fuentes y corte válido, y queda fuera del lis
   assert.deepEqual(all.archive,{first:archive.first,last:archive.last});
   const old=await (await readEditions(new Request(endpoint+'?date=2026-10-14&slot=noche'),now,store)).json();
   const expected=archive.editions['2026-10-14/noche'];
-  const cover=historicalCover(expected.stories[0]);
+  const cover=historicalCover(expected);
   assert.deepEqual(old.edition,{...expected,image:cover,illustration:cover});
   const indexed=await (await readEditions(new Request(endpoint+'?archive=1'),now,{
     get:()=>assert.fail('El archivo histórico no consulta Blobs')
@@ -195,7 +196,7 @@ test('el archivo histórico tiene fuentes y corte válido, y queda fuera del lis
   assert.equal(indexed.editions[0].date,archive.last);
   assert.equal(indexed.editions.at(-1).date,archive.first);
   assert.ok(indexed.editions.every(edition=>edition.illustration?.asset&&edition.title));
-  assert.equal(all.edition.illustration.asset,'tiraje-archivo-gabinete.webp');
+  assert.equal(all.edition.illustration.asset,'tiraje-archivo-2026-12-05-manana.webp');
 });
 
 test('el listado completo devuelve el archivo y todas las ediciones publicadas, aunque estén fuera de la semana reciente',async()=>{
@@ -221,7 +222,10 @@ test('el listado completo devuelve el archivo y todas las ediciones publicadas, 
   assert.equal(editions.filter(entry=>entry.historical).length,104);
   assert.equal(edition.id,editionId('2026-12-10','manana'));
   assert.equal(editions.at(-1).id,editionId('2026-10-14','manana'));
-  assert.ok(editions.every(entry=>entry.illustration?.editorial&&entry.stories.length));
+  assert.ok(editions.every(entry=>entry.stories.length));
+  assert.ok(editions.filter(entry=>entry.historical||entry.inaugural).every(entry=>entry.illustration?.editorial));
+  assert.equal(edition.illustration,null);
+  assert.equal(edition.image,null);
 });
 
 test('el detalle por edición reutiliza síntesis y coteja el titular antes de mostrar extractos',async()=>{
@@ -313,24 +317,25 @@ test('Atlas sustituye automáticamente la portada de la mañana por una sola edi
 });
 
 
-test('las 104 ediciones históricas tienen una ilustración revisada para su titular principal',async()=>{
-  const covers=new Set();
+test('las ediciones del archivo y las recientes tienen ilustraciones propias, sin archivos repetidos',async()=>{
   for(const edition of Object.values(archive.editions)){
-    const image=historicalCover(edition.stories[0],{onlyCurated:true});
+    const image=historicalCover(edition);
     assert.equal(image.editorial,true);
     assert.ok(image.alt);
-    covers.add(image.asset);
   }
-  assert.ok(covers.size>=35);
-  for(const asset of covers)await access(new URL('../dist/'+asset,import.meta.url));
+  const covers=Object.values(coverCatalog);
+  assert.equal(covers.length,111);
+  assert.equal(new Set(covers.map(cover=>cover.asset)).size,covers.length);
+  const hashes=await Promise.all(covers.map(async cover=>createHash('sha256')
+    .update(await readFile(new URL('../dist/'+cover.asset,import.meta.url))).digest('hex')));
+  assert.equal(new Set(hashes).size,covers.length);
 });
 
-test('una mención al Congreso no desplaza el tema concreto del titular',()=>{
-  const chipStory={title:'Nvidia hace endurecer el tono del Congreso frente a China',section:'Política'};
-  assert.equal(historicalCover(chipStory).asset,'tiraje-archivo-chips.webp');
-  const match=historicalCover({title:'Corte de luz en Maule dejó a miles de clientes sin energía',section:'Política'});
-  assert.equal(match.asset,'tiraje-archivo-apagones.webp');
-  assert.equal(historicalCover({title:'Edificios aumentan su aislamiento acústico',section:'Política'}),null);
+test('una imagen editorial corresponde a su edición y a su titular principal',()=>{
+  const edition={date:'2026-12-08',slot:'manana',stories:[{title:'Nvidia hace endurecer el tono del Congreso frente a China'}]};
+  assert.equal(historicalCover(edition).asset,'tiraje-archivo-chips.webp');
+  assert.equal(historicalCover({...edition,slot:'noche'}),null);
+  assert.equal(historicalCover({...edition,stories:[{title:'El Congreso vota el presupuesto'}]}),null);
 });
 
 test('el índice filtra por mes, amplía el listado y abre la edición con fecha y turno',async t=>{
@@ -354,7 +359,7 @@ test('el índice filtra por mes, amplía el listado y abre la edición con fecha
   const grid=root.querySelector('.daily-edition-archive-grid');
   assert.equal(grid.children.length,12);
   assert.match(grid.querySelector('a').href,/\?tiraje=2026-12-04&turno=noche#atlas-feed$/);
-  assert.match(grid.querySelector('img').src,/\/tiraje-[a-z-]+\.webp$/);
+  assert.match(grid.querySelector('img').src,/\/tiraje-[a-z0-9-]+\.webp$/);
   root.querySelector('[data-archive-more]').click();
   assert.equal(grid.children.length,24);
   const month=root.querySelector('[data-archive-month]');
