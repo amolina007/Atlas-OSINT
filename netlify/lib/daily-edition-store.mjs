@@ -3,6 +3,7 @@ import {getStore} from '@netlify/blobs';
 import {cutoffFor,localTime,publishEdition,stagingSlot} from './daily-edition.mjs';
 import {launchEdition} from './daily-edition-launch.mjs';
 import {publicText,sourceImage} from './news-images.mjs';
+import {apaArticles} from './apa-press.mjs';
 
 export function devEditionHost(request,context) {
   const host=new URL(request.url).hostname;
@@ -17,7 +18,7 @@ export async function stageDailyEdition(articles,now=new Date(),{store,photo=sav
   const {day}=localTime(now),slot=stagingSlot(now);
   if(!slot||day<launchEdition.date||(day===launchEdition.date&&slot==='manana'))return;
   const target=store??editionStore();
-  const result=await publishEdition(target,day,{now,articles,slot,
+  const result=await publishEdition(target,day,{now,articles:[...articles,...apaArticles(+now)],slot,
     leadImage:article=>photo(target,article,day,slot)});
   console.info('Atlas tiraje dev',day,slot,result.state);
   return result;
@@ -41,7 +42,7 @@ export async function recoverDueEdition(store,day,slot,now,{readSnapshot=prepare
   const cutoff=cutoffFor(day,slot);
   const refreshedAt=Date.parse(snapshot?.updatedAt);
   if(!Array.isArray(snapshot?.articles)||!Number.isFinite(refreshedAt)||refreshedAt<+cutoff-4*3600_000)return null;
-  const result=await publishEdition(store,day,{now,slot,articles:snapshot.articles});
+  const result=await publishEdition(store,day,{now,slot,articles:[...snapshot.articles,...apaArticles(+now)]});
   if(result.state==='published')console.info('Atlas tiraje dev a partir de titulares guardados',day,slot);
   return result.edition??null;
 }
