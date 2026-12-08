@@ -54,6 +54,11 @@ function encodePng(pixels){
   header.writeUInt32BE(height,4);
   header[8]=8;
   header[9]=2;
+  // PNG's Sub filter encodes each channel relative to the previous pixel.
+  for(let start=0;start<pixels.length;start+=stride){
+    pixels[start]=1;
+    for(let index=start+stride-1;index>=start+4;index--)pixels[index]-=pixels[index-3];
+  }
   return Buffer.concat([
     Buffer.from([137,80,78,71,13,10,26,10]),
     pngChunk('IHDR',header),
@@ -277,10 +282,27 @@ export function renderEditionCover(edition,story){
       paint(x,y,mix(ink,shade,light),1,(random()-.5)*11);
     }
   }
-  ellipse(cx-15*direction,cy-14,glow,glow,accent,.82);
-  ellipse(cx-22*direction,cy-19,glow-12,glow-12,shade,.85);
-  const horizon=height-85-seed[11]%65;
-  polygon([[0,horizon-86],[width,horizon+94*direction],[width,height],[0,height]],ink,.74);
+  switch(seed[12]%3){
+    case 0:
+      ellipse(cx-15*direction,cy-14,glow,glow,accent,.82);
+      ellipse(cx-22*direction,cy-19,glow-12,glow-12,shade,.85);
+      break;
+    case 1:
+      polygon([[cx-190,cy-155],[cx+226,cy-186],[cx+172,cy+168],[cx-234,cy+208]],accent,.42);
+      polygon([[cx-206,cy-142],[cx+197,cy-172],[cx+143,cy+144],[cx-253,cy+184]],shade,.9);
+      break;
+    case 2:
+      for(let ray=0;ray<24;ray++){
+        const angle=ray*Math.PI/12;
+        const inner=glow*.62,outer=glow+40+(seed[ray]%33);
+        const x=Math.cos(angle),y=Math.sin(angle);
+        line(cx+x*inner,cy+y*inner,cx+x*outer,cy+y*outer,accent,3,.59);
+      }
+      ellipse(cx,cy,glow*.81,glow*.81,shade,.94);
+      break;
+  }
+  const horizon=height-112-seed[11]%45;
+  polygon([[0,horizon-78*direction],[width,horizon+78*direction],[width,height],[0,height]],ink,.74);
   for(let band=0;band<7;band++){
     const base=horizon+band*15;
     let last=base;
