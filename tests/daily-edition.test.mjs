@@ -12,6 +12,7 @@ import archive from '../netlify/lib/daily-edition-archive.json' with {type:'json
 import coverCatalog from '../netlify/lib/daily-edition-cover-catalog.json' with {type:'json'};
 import {initDailyEdition,editionLink} from '../dist/observatorio-daily-edition.mjs';
 import {readEditionStories} from '../netlify/lib/daily-edition-reading.mjs';
+import {renderEditionCover} from '../netlify/lib/daily-edition-cover.mjs';
 
 const stories=[
   ['Congreso aprueba el nuevo presupuesto para la vivienda','politica'],
@@ -262,26 +263,39 @@ test('el trabajador de dev prepara la edición nocturna en una ejecución y tole
   const night='2026-12-05';
   const instant=new Date('2026-12-05T23:07:00Z');
   const articles=stories.map(article=>({...article,publishedAt:'2026-12-05T19:00:00Z'}));
-  const rows=new Map();
+  const rows=new Map(),covers=new Map();
   const store={
     get:async key=>rows.get(key),
+    set:async(key,value,{metadata,onlyIfNew})=>{
+      assert.equal(onlyIfNew,true);
+      assert.equal(covers.has(key),false);
+      covers.set(key,{data:await value.arrayBuffer(),metadata});
+    },
+    getWithMetadata:async key=>covers.get(key),
     setJSON:async(key,value)=>{
       if(rows.has(key))return {modified:false};
       rows.set(key,value);return {modified:true};
     }
   };
-  const [first,retry]=await Promise.all([1,2].map(()=>stageDailyEdition(articles,instant,{store,photo:async()=>null})));
+  const [first,retry]=await Promise.all([1,2].map(()=>stageDailyEdition(articles,instant,{store})));
   assert.equal(rows.size,1);
+  assert.equal(covers.size,1);
+  assert.equal(first.edition.image.alt,'Ilustración editorial de casas y edificios');
   assert.deepEqual([first.state,retry.state].sort(),['existing','published']);
   assert.equal(first.edition.id,editionId(night,'noche'));
   assert.equal(retry.edition.id,first.edition.id);
   const endpoint='https://dev--atlas-osint.netlify.app/.netlify/functions/daily-edition';
   const read=async time=>(await readEditions(new Request(endpoint+'?list=1'),new Date(time),store)).json();
+  const photo=new Request(endpoint+'?photo='+night+'&slot=noche');
+  assert.equal((await readEditions(photo,new Date('2026-12-05T23:59:59Z'),store)).status,404);
   const queued=await read('2026-12-05T23:59:59Z');
   assert.deepEqual(queued.editions.map(e=>e.id),[launchEdition.id]);
   assert.equal(queued.refreshAt,'2026-12-06T00:00:00.000Z');
   const opened=await read('2026-12-06T00:00:00Z');
   assert.deepEqual(opened.editions.map(e=>e.id),[first.edition.id,launchEdition.id]);
+  const image=await readEditions(photo,new Date('2026-12-06T00:00:00Z'),store);
+  assert.equal(image.headers.get('Content-Type'),'image/png');
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()).subarray(0,8),Buffer.from([137,80,78,71,13,10,26,10]));
   assert.equal(opened.refreshAt,'2026-12-06T12:00:00.000Z');
 });
 
@@ -373,6 +387,7 @@ test('recupera el corte con los titulares ya guardados en el primer acceso y man
   const rows=new Map();
   const store={
     get:async key=>rows.get(key),
+    set:async()=>{},
     setJSON:async(key,value)=>{
       if(rows.has(key))return {modified:false};
       rows.set(key,value);return {modified:true};
@@ -395,4 +410,16 @@ test('recupera el corte con los titulares ya guardados en el primer acceso y man
   const calls=snapshots;
   await read(exact,'2026-12-06T00:02:01Z');
   assert.equal(snapshots,calls);
+});
+
+test('la ilustración usa el hecho principal y cambia entre ediciones aunque repitan el titular',()=>{
+  const story={id:'1'.repeat(64),title:'Lluvias y tormentas en la Región de Los Lagos',section:'Política'};
+  const morning=renderEditionCover(editionId('2026-12-08','manana'),story);
+  const night=renderEditionCover(editionId('2026-12-08','noche'),story);
+  const other=renderEditionCover(editionId('2026-12-08','noche'),{...story,title:'Aumentan los incendios forestales en Coquimbo'});
+  assert.equal(morning.alt,'Ilustración editorial de nubes y lluvia');
+  assert.equal(other.alt,'Ilustración editorial de bosque y llamas');
+  assert.notDeepEqual(morning.bytes,night.bytes);
+  assert.notDeepEqual(night.bytes,other.bytes);
+  assert.deepEqual(night,renderEditionCover(editionId('2026-12-08','noche'),story));
 });

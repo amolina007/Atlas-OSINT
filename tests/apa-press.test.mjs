@@ -80,13 +80,13 @@ test('el boletín de las 21:00 reserva una sola nota de APA junto a otros medios
   const articles=feeds.map(([topic,outlet,title],i)=>({id:String(i+1).repeat(64),title,source:'Medio '+outlet,
     sourceUrl:'https://'+outlet+'.example',url:'https://'+outlet+'.example/'+topic,topics:[topic],publishedAt:staging.toISOString()}));
   const entries=new Map();
-  const store={get:async key=>entries.get(key),setJSON:async(key,edition)=>{
+  const store={get:async key=>entries.get(key),set:async()=>{},setJSON:async(key,edition)=>{
     if(entries.has(key))return {modified:false};
     entries.set(key,edition);return {modified:true};
   }};
   const api=new URL('/.netlify/functions/daily-edition',endpoint);
   api.search=new URLSearchParams({date,slot});
-  const plan=await stageDailyEdition(articles,staging,{store,photo:async()=>null});
+  const plan=await stageDailyEdition(articles,staging,{store});
   assert.equal(plan.state,'published');
   assert.equal(plan.edition.id,editionId(date,slot));
   assert.equal(plan.edition.publishedAt,cutoff.toISOString());
@@ -98,7 +98,7 @@ test('el boletín de las 21:00 reserva una sola nota de APA junto a otros medios
   assert.deepEqual(before.editions,[]);
   const opened=await (await readEditions(new Request(api),cutoff,store)).json();
   assert.equal(opened.edition.stories[1].deck,cabinet.reading.what[0].text);
-  const again=await stageDailyEdition(articles,cutoff,{store,photo:async()=>null});
+  const again=await stageDailyEdition(articles,cutoff,{store});
   assert.equal(again.state,'existing');
   assert.equal(entries.size,1);
   entries.clear();

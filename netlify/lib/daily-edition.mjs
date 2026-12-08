@@ -82,7 +82,7 @@ export function selectStories(articles, cutoff, featuredId) {
   return selected.map(({topics,host,words,...story})=>story);
 }
 
-export async function publishEdition(store, day, {now=new Date(),articles,leadImage,slot,featuredId}) {
+export async function publishEdition(store, day, {now=new Date(),articles,createCover,slot,featuredId}) {
   const key=editionKey(day,slot), scheduled=cutoffFor(day,slot);
   // The previous hourly refresh stages each edition before it opens.
   if(localTime(now).day!==day||+now<+scheduled-hour||(slot&&!Object.hasOwn(editionHours,slot)))throw new Error('Edition not due');
@@ -96,9 +96,9 @@ export async function publishEdition(store, day, {now=new Date(),articles,leadIm
   const publishing=(async()=>{
     const stories=selectStories(articles,cutoff,featuredId);
     if(stories.length<3)return {state:'insufficient'};
-    const image=leadImage?await leadImage(articles.find(a=>a.id===stories[0].id),day).catch(()=>null):null;
-    if(image?.url)stories[0].url=image.url;
-    const edition={id:editionId(day,slot),date:day,slot,cutoffAt:cutoff.toISOString(),publishedAt:new Date(Math.max(+now,+scheduled)).toISOString(),stories,image:image||null};
+    const id=editionId(day,slot);
+    const image=createCover?await createCover({id,date:day,slot,story:stories[0]}):null;
+    const edition={id,date:day,slot,cutoffAt:cutoff.toISOString(),publishedAt:new Date(Math.max(+now,+scheduled)).toISOString(),stories,image:image||null};
     const {modified}=await store.setJSON(key,edition,{onlyIfNew:true});
     return modified?{state:'published',edition}:{state:'existing',edition:await store.get(key,{type:'json'})};
   })();

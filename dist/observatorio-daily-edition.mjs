@@ -197,7 +197,7 @@ export function initDailyEdition({root,db,esc,fetcher=fetch,interactions=montarI
     const art=edition.illustration??edition.image;
     const cover=art?.editorial
       ?{src:artSource(art),alt:art.alt||defaultAlt,caption:'Ilustración editorial'}
-      :edition.image?.key?{src:endpoint+'?'+photoQuery,alt:edition.image.alt,caption:'Foto de '+edition.image.source}:null;
+      :edition.image?.key?{src:endpoint+'?'+photoQuery,alt:edition.image.alt,caption:edition.image.caption||(edition.image.source?'Foto de '+edition.image.source:'')}:null;
     const image=cover?`<figure><img width="1200" height="800" src="${esc(cover.src)}" alt="${esc(cover.alt)}"><figcaption>${esc(cover.caption)}</figcaption></figure>`:'';
     slot.innerHTML=`<article class="daily-edition-card" data-edition-id="${esc(edition.id)}">
       <header class="daily-edition-author"><span aria-hidden="true">A</span><div><strong>Atlas Editorial</strong><small>${esc(heading)}${edition.publishedAt?' · '+esc(clockFormat.format(new Date(edition.publishedAt))):''}</small></div></header>
