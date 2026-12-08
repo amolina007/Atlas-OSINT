@@ -10,9 +10,7 @@ const archiveRange={first:archive.first,last:archive.last};
 const dayMs=86400_000;
 
 function illustrationFor(edition) {
-  const lead=edition.stories[0];
-  if(edition.inaugural||!lead)return historicalCover({section:'',title:''});
-  return historicalCover(lead);
+  return historicalCover(edition.stories[0],{onlyCurated:!!edition.image?.key});
 }
 
 const historicalEditions=Object.values(archive.editions).sort((a,b)=>b.cutoffAt.localeCompare(a.cutoffAt));

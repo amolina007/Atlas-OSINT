@@ -195,7 +195,7 @@ test('el archivo histórico tiene fuentes y corte válido, y queda fuera del lis
   assert.equal(indexed.editions[0].date,archive.last);
   assert.equal(indexed.editions.at(-1).date,archive.first);
   assert.ok(indexed.editions.every(edition=>edition.illustration?.asset&&edition.title));
-  assert.equal(all.edition.illustration.asset,'tiraje-moneda.webp');
+  assert.equal(all.edition.illustration.asset,'tiraje-archivo-gabinete.webp');
 });
 
 test('el listado completo devuelve el archivo y todas las ediciones publicadas, aunque estén fuera de la semana reciente',async()=>{
@@ -313,16 +313,24 @@ test('Atlas sustituye automáticamente la portada de la mañana por una sola edi
 });
 
 
-test('las 104 ediciones históricas tienen ilustración temática disponible',async()=>{
+test('las 104 ediciones históricas tienen una ilustración revisada para su titular principal',async()=>{
   const covers=new Set();
   for(const edition of Object.values(archive.editions)){
-    const image=historicalCover(edition.stories[0]);
+    const image=historicalCover(edition.stories[0],{onlyCurated:true});
     assert.equal(image.editorial,true);
     assert.ok(image.alt);
     covers.add(image.asset);
   }
-  assert.equal(covers.size,8);
+  assert.ok(covers.size>=35);
   for(const asset of covers)await access(new URL('../dist/'+asset,import.meta.url));
+});
+
+test('una mención al Congreso no desplaza el tema concreto del titular',()=>{
+  const chipStory={title:'Nvidia hace endurecer el tono del Congreso frente a China',section:'Política'};
+  assert.equal(historicalCover(chipStory).asset,'tiraje-archivo-chips.webp');
+  const match=historicalCover({title:'Corte de luz en Maule dejó a miles de clientes sin energía',section:'Política'});
+  assert.equal(match.asset,'tiraje-archivo-apagones.webp');
+  assert.equal(historicalCover({title:'Edificios aumentan su aislamiento acústico',section:'Política'}),null);
 });
 
 test('el índice filtra por mes, amplía el listado y abre la edición con fecha y turno',async t=>{
