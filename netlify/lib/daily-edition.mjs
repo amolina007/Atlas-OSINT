@@ -55,7 +55,7 @@ function sameHeadline(a,b) {
   return overlap>=4&&overlap/Math.min(a.size,b.size)>=.72;
 }
 
-export function selectStories(articles, cutoff) {
+export function selectStories(articles, cutoff, featuredId) {
   const recent = articles.flatMap(article=>{
     const endpoint=https(article.url), publisher=https(article.sourceUrl);
     const date=Date.parse(article.publishedAt), title=article.title?.trim();
@@ -68,18 +68,21 @@ export function selectStories(articles, cutoff) {
       ...(article.publisher?.id==='apa'&&article.reading?.what?.[0]?.text?{deck:article.reading.what[0].text}:{}),
       sourceUrl:publisher.href,topics:Array.isArray(article.topics)?article.topics:[],host:publisher.hostname.replace(/^www\./,''),words:titleWords(title)}];
   }).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)||a.id.localeCompare(b.id));
-  const selected=[];
+  const featured=featuredId?recent.find(article=>article.id===featuredId):null;
+  if(featuredId&&!featured)return [];
+  const selected=featured?[{...featured,section:'Nación Aura'}]:[];
   for (const section of sectionOrder) {
     const story=recent.find(candidate=>candidate.topics.includes(section)&&selected.every(other=>
       other.id!==candidate.id&&normalize(other.title)!==normalize(candidate.title)&&!sameHeadline(other.words,candidate.words))&&
-      selected.filter(other=>other.host===candidate.host).length<2);
+      selected.filter(other=>other.host===candidate.host).length<(featured?1:2));
     if(story)selected.push({...story,section:sections[section]});
     if(selected.length===4)break;
   }
+  if(featured&&selected.length>1)selected.splice(1,0,selected.shift());
   return selected.map(({topics,host,words,...story})=>story);
 }
 
-export async function publishEdition(store, day, {now=new Date(),articles,leadImage,slot}) {
+export async function publishEdition(store, day, {now=new Date(),articles,leadImage,slot,featuredId}) {
   const key=editionKey(day,slot), scheduled=cutoffFor(day,slot);
   // The previous hourly refresh stages each edition before it opens.
   if(localTime(now).day!==day||+now<+scheduled-hour||(slot&&!Object.hasOwn(editionHours,slot)))throw new Error('Edition not due');
@@ -91,7 +94,7 @@ export async function publishEdition(store, day, {now=new Date(),articles,leadIm
     return result.edition?{state:'existing',edition:result.edition}:result;
   }
   const publishing=(async()=>{
-    const stories=selectStories(articles,cutoff);
+    const stories=selectStories(articles,cutoff,featuredId);
     if(stories.length<3)return {state:'insufficient'};
     const image=leadImage?await leadImage(articles.find(a=>a.id===stories[0].id),day).catch(()=>null):null;
     if(image?.url)stories[0].url=image.url;

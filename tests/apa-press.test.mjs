@@ -3,7 +3,8 @@ import test from 'node:test';
 import {hasCompleteReading} from '../dist/observatorio-reading-quality.mjs';
 import {apaArticles,apaNotes} from '../netlify/lib/apa-press.mjs';
 import apa from '../netlify/functions/apa.mjs';
-import {cutoffFor,editionKey,selectStories} from '../netlify/lib/daily-edition.mjs';
+import {cutoffFor,editionId,editionKey,selectStories} from '../netlify/lib/daily-edition.mjs';
+import {recoverDueEdition,stageDailyEdition} from '../netlify/lib/daily-edition-store.mjs';
 import {readEditions} from '../netlify/functions/daily-edition.mjs';
 import newsSummary from '../netlify/functions/news-summary.mjs';
 
@@ -66,4 +67,43 @@ test('la portada y la lectura ampliada de un boletín guardado usan el texto vig
   assert.deepEqual(reading.details[0].paragraphs,[cabinet.reading.what[0].text]);
   assert.equal(reading.details[0].source.url,cabinet.url);
   assert.match(stored.stories[0].deck,/simulaci[oó]n/i);
+});
+
+test('el boletín de las 21:00 reserva una sola nota de APA junto a otros medios en el trabajador y en la recuperación',async()=>{
+  const date='2026-12-08',slot='noche',cutoff=cutoffFor(date,slot);
+  const staging=new Date(+cutoff-53*60000);
+  const [cabinet]=apaArticles(publication);
+  const feeds=[['politica','uno','El Congreso aprueba el nuevo presupuesto regional'],
+    ['economia','uno','El comercio local publica cifras de temporada'],
+    ['economia','dos','Empresas exportadoras revisan sus planes de inversión'],
+    ['deportes','tres','La selección anuncia el plantel para el próximo torneo']];
+  const articles=feeds.map(([topic,outlet,title],i)=>({id:String(i+1).repeat(64),title,source:'Medio '+outlet,
+    sourceUrl:'https://'+outlet+'.example',url:'https://'+outlet+'.example/'+topic,topics:[topic],publishedAt:staging.toISOString()}));
+  const entries=new Map();
+  const store={get:async key=>entries.get(key),setJSON:async(key,edition)=>{
+    if(entries.has(key))return {modified:false};
+    entries.set(key,edition);return {modified:true};
+  }};
+  const api=new URL('/.netlify/functions/daily-edition',endpoint);
+  api.search=new URLSearchParams({date,slot});
+  const plan=await stageDailyEdition(articles,staging,{store,photo:async()=>null});
+  assert.equal(plan.state,'published');
+  assert.equal(plan.edition.id,editionId(date,slot));
+  assert.equal(plan.edition.publishedAt,cutoff.toISOString());
+  assert.equal(plan.edition.stories.length,4);
+  assert.equal(plan.edition.stories[1].id,cabinet.id);
+  assert.equal(plan.edition.stories.filter(story=>story.source===cabinet.source).length,1);
+  assert.equal(new Set(plan.edition.stories.map(story=>story.sourceUrl)).size,4);
+  const before=await (await readEditions(new Request(api),new Date(+cutoff-1),store)).json();
+  assert.deepEqual(before.editions,[]);
+  const opened=await (await readEditions(new Request(api),cutoff,store)).json();
+  assert.equal(opened.edition.stories[1].deck,cabinet.reading.what[0].text);
+  const again=await stageDailyEdition(articles,cutoff,{store,photo:async()=>null});
+  assert.equal(again.state,'existing');
+  assert.equal(entries.size,1);
+  entries.clear();
+  const recover=(...args)=>recoverDueEdition(...args,{readSnapshot:async()=>({articles,updatedAt:staging.toISOString()})});
+  const recovered=await (await readEditions(new Request(api),cutoff,store,recover)).json();
+  assert.equal(recovered.edition.id,opened.edition.id);
+  assert.deepEqual(recovered.edition.stories,opened.edition.stories);
 });
