@@ -15,6 +15,8 @@ test('APA distribuye notas firmadas con su lectura lista y enlaces permanentes',
   assert.equal(new Set(list.map(article=>article.id)).size,2);
   assert.ok(list.every(article=>article.source==='APA · Medio estatal de Aura'&&hasCompleteReading(article.reading)));
   assert.ok(list.every(article=>article.topics.includes('nacion-aura')&&article.reading.sources[0].url===article.url));
+  assert.equal(list[0].simulation,'cabinet');
+  assert.equal(list[1].simulation,undefined);
   const [selected]=selectStories(list,new Date(publication+3600000));
   assert.equal(selected.deck,list.find(article=>article.id===selected.id).reading.what[0].text);
 });
@@ -27,6 +29,7 @@ test('el original de APA en dev identifica el medio y ofrece la referencia insti
   assert.match(body,/Nación Aura publica las asignaciones de sus siete carteras/);
   assert.match(body,/pueblo-aura\/nacion\/#organigrama/);
   assert.match(body,/Titulares de la simulación/);
+  assert.match(body,/Gabinete de simulación/);
   assert.equal((body.match(/<dd>/g)||[]).length,7);
   assert.equal(apa(new Request(endpoint+'?nota=no-existe')).status,404);
   assert.equal(apa(new Request(url),{deploy:{context:'production'}}).status,404);

@@ -9,6 +9,7 @@ const publishedAt='2026-12-08T15:20:00.000Z';
 export const apaNotes=[
   {
     slug:'carteras-de-gobierno',
+    simulation:'cabinet',
     title:'Nación Aura publica las asignaciones de sus siete carteras',
     document:'Organigrama de Nación Aura',
     reference:ficha+'#organigrama',
@@ -42,6 +43,7 @@ export function apaArticles(now=Date.now()){
     const source={id:1,name:apaPublisher.label,url,publishedAt:note.publishedAt,title:note.title};
     return {id:articleKey(url),title:note.title,url,source:source.name,sourceUrl:apaURL,
       publisher:apaPublisher,publishedAt:note.publishedAt,topics:[apaTopic.id,'politica'],via:'APA',
+      ...(note.simulation&&{simulation:note.simulation}),
       reading:{status:'ready',what:[{source:1,text:note.what}],context:[{source:1,text:note.context}],source,sources:[source]}};
   });
 }
