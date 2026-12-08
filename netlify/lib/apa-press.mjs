@@ -9,11 +9,20 @@ const publishedAt='2026-12-08T15:20:00.000Z';
 export const apaNotes=[
   {
     slug:'carteras-de-gobierno',
-    title:'00 coordina las siete carteras de Nación Aura',
-    document:'Divisiones ministeriales de Pueblo Aura',
-    reference:ficha+'#ministerios',
-    what:'El fundador 00 coordina las siete carteras del Ejecutivo. La ficha pública de Pueblo Aura también lo identifica como Comandante y señala que ejerce los poderes Ejecutivo, Legislativo y Judicial.',
-    context:'Las carteras abarcan Gobierno y Ciudadanía, Relaciones Exteriores, Hacienda y Economía, Trabajo y Protección Social, Salud y Cuidados, Educación, Cultura y Ciencia, y Territorio, Infraestructura y Espacio. La información describe la estructura vigente de la ficha.',
+    title:'Nación Aura publica las asignaciones de sus siete carteras',
+    document:'Organigrama de Nación Aura',
+    reference:ficha+'#organigrama',
+    what:'El organigrama de Nación Aura identifica a las personas titulares de las siete carteras del Ejecutivo, bajo la Presidencia de 00. Las asignaciones ministeriales corresponden a cuentas de simulación.',
+    context:'Valentina Ríos figura en Gobierno y Ciudadanía, Tomás Araya en Relaciones Exteriores y Camila Soto en Hacienda y Economía. El registro también detalla las funciones y los equipos de cada cartera.',
+    assignments:[
+      ['Gobierno y Ciudadanía','Valentina Ríos'],
+      ['Relaciones Exteriores','Tomás Araya'],
+      ['Hacienda y Economía','Camila Soto'],
+      ['Trabajo y Protección Social','Fernanda León'],
+      ['Salud y Cuidados','Javiera Solís'],
+      ['Educación, Cultura y Ciencia','Nicolás Campos'],
+      ['Territorio, Infraestructura y Espacio','Sebastián Mena']
+    ],
     publishedAt
   },
   {

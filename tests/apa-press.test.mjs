@@ -24,8 +24,10 @@ test('el original de APA en dev identifica el medio y ofrece la referencia insti
   const response=apa(new Request(url),{deploy:{context:'branch-deploy'}});
   assert.equal(response.status,200);
   const body=await response.text();
-  assert.match(body,/00 coordina las siete carteras de Nación Aura/);
-  assert.match(body,/pueblo-aura\/nacion\/#ministerios/);
+  assert.match(body,/Nación Aura publica las asignaciones de sus siete carteras/);
+  assert.match(body,/pueblo-aura\/nacion\/#organigrama/);
+  assert.match(body,/Titulares de la simulación/);
+  assert.equal((body.match(/<dd>/g)||[]).length,7);
   assert.equal(apa(new Request(endpoint+'?nota=no-existe')).status,404);
   assert.equal(apa(new Request(url),{deploy:{context:'production'}}).status,404);
 });
