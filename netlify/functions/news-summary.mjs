@@ -5,6 +5,8 @@ import { extractArticle,validateSummary,articlePreview,relatedArticles } from '.
 import {findCoverage,combineCoverage,coverageQueries,verifiedCoverageMatches} from '../lib/news-coverage.mjs';
 import {getStore} from '@netlify/blobs';
 import {createSummaryCache} from '../lib/news-summary-cache.mjs';
+import {apaArticles} from '../lib/apa-press.mjs';
+import {devEditionHost} from '../lib/daily-edition-store.mjs';
 export const cachedSummary=createSummaryCache({getStore:()=>getStore({name:'atlas-dev-public-summaries',consistency:'strong'}),build,onError:(operation,error)=>console.warn('Atlas summary storage failed',{operation,message:error.message})});
 export function allowSourceDiagnostics(req,context){return new URL(req.url).hostname==='dev--atlas-osint.netlify.app'&&(!context?.deploy?.context||context.deploy.context==='branch-deploy');}
 export default async function(req,context){
@@ -18,6 +20,8 @@ export default async function(req,context){
   const alternatives=article&&new URL(req.url).searchParams.get('inspect')==='coverage'?await findCoverage(article):[];
   return Response.json({alternatives:alternatives.map(d=>({id:d.article.id,title:d.article.title,url:d.url,publishedAt:d.article.publishedAt,paragraphs:d.paragraphs.length})),found:!!page,paragraphs:page?extractArticle(page.text,article.title)?.length||0:0,article:article?{title:article.title,sourceUrl:article.sourceUrl}:null,trace},{headers:{'Cache-Control':'no-store'}});
  }
+ const editorial=devEditionHost(req,context)?apaArticles().find(article=>article.id===id):null;
+ if(editorial)return Response.json(editorial.reading,{headers:{'Cache-Control':'public, max-age=300','X-Atlas-Summary-Cache':'editorial','X-Content-Type-Options':'nosniff'}});
  const {data,cache}=await cachedSummary(id,new URL(req.url).searchParams.get('q'),{requireContext:true,coverageRevision:'same-event-v2'});
  return Response.json(data,{headers:{'Cache-Control':data.status==='ready'?'public, max-age=86400':'no-store','X-Atlas-Summary-Cache':cache,'X-Content-Type-Options':'nosniff'}});
 }

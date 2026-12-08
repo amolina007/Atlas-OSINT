@@ -3,6 +3,7 @@ import {devEditionHost,editionStore,recoverDueEdition} from '../lib/daily-editio
 import {launchEdition} from '../lib/daily-edition-launch.mjs';
 import archive from '../lib/daily-edition-archive.json' with {type:'json'};
 import {historicalCover} from '../lib/daily-edition-archive-cover.mjs';
+import {apaArticles} from '../lib/apa-press.mjs';
 
 const latestSlots=['noche','manana'];
 const archiveRange={first:archive.first,last:archive.last};
@@ -66,7 +67,15 @@ export async function readEditions(request,now,store,recover,readStories) {
       }
       editions.splice(limit);
     }
-    const illustrated=editions.map(edition=>({...edition,illustration:illustrationFor(edition)}));
+    // Keep editions and their stories in place while serving APA's current editorial copy.
+    const apaById=new Map(apaArticles(+now).map(article=>[article.id,article]));
+    const illustrated=editions.map(edition=>{
+      const stories=edition.stories.map(story=>{
+        const article=apaById.get(story.id);
+        return article?{...story,source:article.source,url:article.url,sourceUrl:article.sourceUrl,deck:article.reading.what[0].text}:story;
+      });
+      return {...edition,stories,illustration:illustrationFor(edition)};
+    });
     const edition=illustrated[0]??null;
     if(reading){
       if(!edition)return Response.json({details:[]},{status:404});
