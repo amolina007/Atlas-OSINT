@@ -28,12 +28,16 @@ const subjects=[
   [/\b(metro|trenes?|ferrocarril|transporte)\b/,'transport']
 ];
 
+const investigation=/\b(investig\w*|audit\w*|indag\w*|escrutinio)\b/;
+const technology=/\b(microsoft|google|amazon|apple|openai|software|tecnolog\w*|algoritm\w*|datos personales|vigilancia digital)\b/;
+
 const sectionSubject={Política:'politics',Economía:'economy',Deportes:'sport',Mundo:'world',
   'Ciencia y ambiente':'science',Tecnología:'tech',Sociedad:'health',Cultura:'culture','Nación Aura':'politics'};
 const descriptions={
   fire:'bosque y llamas',culture:'un rollo de película y un haz de proyección',weather:'nubes y lluvia',
   housing:'casas y edificios',jobs:'un reloj y un documento laboral',vote:'una papeleta y una urna',
   france:'una tribuna y los colores de Francia',justice:'una balanza',economy:'un gráfico abstracto y monedas',
+  techInquiry:'una lupa, un microprocesador y un expediente',
   health:'un botiquín y un pulso',tech:'un microprocesador',sport:'un estadio y un balón',energy:'una torre eléctrica',
   transport:'un tren sobre vías',politics:'una tribuna y un micrófono',world:'un globo y rutas',
   science:'un telescopio y estrellas',news:'páginas de periódico'
@@ -208,6 +212,21 @@ function drawSubject(drawing,subject,cx,cy,scale,[ink,shade,accent,paper]){
       R(-118,-58,27,97,shade); R(-152,-23,95,27,shade);
       for(const [x,y,ex,ey] of [[-40,30,5,30],[5,30,31,-39],[31,-39,56,66],[56,66,76,30],[76,30,136,30]])L(x,y,ex,ey,accent,6);
       break;
+    case 'techInquiry':
+      P([[-172,-117],[-52,-117],[-23,-90],[148,-90],[148,116],[-172,116]],accent);
+      P([[-158,-70],[134,-70],[119,105],[-146,105]],paper);
+      for(const y of [-36,-6,24,54,84])L(-132,y,-38,y,shade,4);
+      for(const i of [10,32,54,76,98]){
+        L(i,-47,i,68,ink,4); L(-5,i-42,113,i-42,ink,4);
+      }
+      R(1,-40,106,106,shade); R(15,-26,78,78,ink);
+      for(const x of [29,47,65,83])for(const y of [-13,4,21,38])E(x,y,3.5,3.5,accent);
+      L(108,-65,179,-141,ink,30); L(110,-67,176,-137,paper,14);
+      for(let angle=0;angle<360;angle+=3){
+        const a=angle*Math.PI/180;
+        E(55+78*Math.cos(a),14+78*Math.sin(a),6,6,ink);
+      }
+      break;
     case 'tech':
       for(const i of [-82,-41,0,41,82]){
         L(i,-102,i,-165,accent,7); L(i,102,i,165,accent,7);
@@ -267,7 +286,8 @@ function drawSubject(drawing,subject,cx,cy,scale,[ink,shade,accent,paper]){
 export function renderEditionCover(edition,story){
   const seed=createHash('sha256').update(JSON.stringify([edition,story.id,story.title])).digest();
   const title=story.title.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'');
-  const subject=subjects.find(([pattern])=>pattern.test(title))?.[1]??sectionSubject[story.section]??'news';
+  const subject=investigation.test(title)&&technology.test(title)
+    ?'techInquiry':subjects.find(([pattern])=>pattern.test(title))?.[1]??sectionSubject[story.section]??'news';
   const palette=palettes[seed[4]%palettes.length];
   const [ink,shade,accent,paper]=palette;
   const drawing=canvas(seed);

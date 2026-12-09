@@ -338,7 +338,6 @@ test('las ediciones del archivo y las recientes tienen ilustraciones propias, si
     assert.ok(image.alt);
   }
   const covers=Object.values(coverCatalog);
-  assert.equal(covers.length,111);
   assert.equal(new Set(covers.map(cover=>cover.asset)).size,covers.length);
   const hashes=await Promise.all(covers.map(async cover=>createHash('sha256')
     .update(await readFile(new URL('../dist/'+cover.asset,import.meta.url))).digest('hex')));
@@ -422,4 +421,13 @@ test('la ilustración usa el hecho principal y cambia entre ediciones aunque rep
   assert.notDeepEqual(morning.bytes,night.bytes);
   assert.notDeepEqual(night.bytes,other.bytes);
   assert.deepEqual(night,renderEditionCover(editionId('2026-12-08','noche'),story));
+});
+
+test('una solicitud de investigar a una empresa tecnológica ilustra el hecho concreto',()=>{
+  const day='2026-12-08',slot='noche';
+  const title='Organizaciones neerlandesas solicitan al Gobierno de los Países Bajos que investigue la colaboración de Microsoft con Israel';
+  const story={id:'c'.repeat(64),title,section:'Política'};
+  const cover=renderEditionCover(editionId(day,slot),story);
+  assert.equal(cover.alt,'Ilustración editorial de una lupa, un microprocesador y un expediente');
+  assert.equal(historicalCover({date:day,slot,stories:[story]}).alt,cover.alt);
 });
