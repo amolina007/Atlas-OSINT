@@ -1,3 +1,4 @@
+import {createVisibleRefresh} from './observatorio-refresh-policy.mjs';
 import {createStoryUpdater,storyChanges,duplicateStoryEvent} from './observatorio-story-updates.mjs';
 import {createResearchStore} from './observatorio-research.mjs';
 import {articleTags} from './observatorio-discovery.mjs';
@@ -99,8 +100,9 @@ export function initTracking({db,esc,date,view,readNews,showMap,search,login,aut
  $('tracking-conflict').onclick=async()=>{if(busy)return;busy=true;try{if(await store.create(store.current(),{resolveConflict:true})){selected=store.active;render();}}finally{busy=false;}};
  store.start();
  if(db){db.auth.getSession().then(({data})=>{authReady=true;store.session(data?.session?.user);render();}).catch(()=>{authReady=true;render();});db.auth.onAuthStateChange((_event,session)=>setTimeout(()=>{authReady=true;store.session(session?.user);render();},0));}
- const refresh=()=>{if(!busy&&!store.pending)store.refresh();};
- window.addEventListener('focus',refresh);window.addEventListener('online',()=>store.refresh());setInterval(()=>{if(!document.hidden)refresh();runAuto();},30000);window.addEventListener('focus',runAuto);document.addEventListener('visibilitychange',runAuto);
+ const refresh=()=>{if(!busy&&!store.pending)return store.refresh();};
+ const activate=createVisibleRefresh({active:()=>!document.hidden&&(!root.hidden||!$('feed').hidden)&&!!state.uid&&!busy&&!store.pending,refresh,interval:5*60000});
+ window.addEventListener('focus',activate);window.addEventListener('online',()=>store.refresh());setInterval(()=>{activate();runAuto();},30000);window.addEventListener('focus',runAuto);document.addEventListener('visibilitychange',runAuto);
  window.addEventListener('beforeunload',e=>{if(store.pending){e.preventDefault();e.returnValue='';}});
- return {follow,render,renderPreview};
+ return {follow,render,renderPreview,activate};
 }

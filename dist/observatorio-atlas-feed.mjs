@@ -52,6 +52,7 @@ export function initAtlasFeed({db,esc,date,getArticles,openNews,goHome,goLetters
   root.querySelectorAll('[data-share-section]').forEach(b=>b.onclick=()=>{const href=new URL(location.href);href.hash=b.dataset.shareSection==='cartas'?'cartas':'tendencias';shareFallback(href.href,'Atlas · '+b.dataset.shareSection);});
  }
  async function refresh(){
+  if(root.hidden||document.hidden)return;
   if(loading){refreshQueued=true;return;}loading=true;error='';render();
   try{
    if(!db)throw Error();
@@ -73,6 +74,8 @@ export function initAtlasFeed({db,esc,date,getArticles,openNews,goHome,goLetters
   finally{loading=false;render();if(refreshQueued){refreshQueued=false;refresh();}}
  }
  $('atlas-feed-refresh').onclick=refresh;$('atlas-feed-search').oninput=e=>{query=e.target.value;render();};$('atlas-feed-period').onchange=e=>{period=e.target.value;render();};$('atlas-feed-order').onchange=e=>{order=e.target.value;render();};$('atlas-feed-more').onclick=()=>{limit+=40;render();};
- db?.auth.onAuthStateChange(()=>{liked.clear();refresh();});
+ let authId;
+ db?.auth.onAuthStateChange((_event,session)=>{const uid=session?.user?.id||null;if(uid===authId)return;authId=uid;liked.clear();setTimeout(refresh,0);});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!root.hidden)refresh();});
  refresh();return {refresh};
 }

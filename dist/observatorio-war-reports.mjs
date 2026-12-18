@@ -11,6 +11,5 @@ export function initWarReports({db,map,esc,date,addEvidence,readNews,render}){
  }
  async function auth(session){const uid=session?.user?.id||null;if(uid===authId)return;authId=uid;admin=false;context.innerHTML='';if(session?.user){const {data,error}=await db.rpc('atlas_dev_poll_admin');if(authId===uid)admin=!error&&data===true;}render();}
  db?.auth.getSession().then(({data})=>auth(data.session));db?.auth.onAuthStateChange((_event,s)=>setTimeout(()=>auth(s),0));
- setInterval(()=>{if(!document.hidden)load()},300000);
  return {load,choose,get rows(){return rows},get info(){return info},get error(){return error},get loading(){return loading}};
 }
